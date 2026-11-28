@@ -91,3 +91,19 @@ namespace testnamespace                                                         
   }                                                                                                                      \
 }
 
+/*
+  Live* scraper tests hit external HTTP APIs and are not deterministic (timeouts,
+  rate limits, Docker network). Unit tests must be 100% reliable, so by default
+  they are registered as DISABLED_* (Google Test skips them).
+
+  To run them manually:
+    --gtest_also_run_disabled_tests
+  Or define UNITTESTS_SCRIPT_LIVE_NETWORK_ACTIVE when building.
+*/
+#ifdef UNITTESTS_SCRIPT_LIVE_NETWORK_ACTIVE
+  #define UNITTESTS_SCRIPT_LIVE_TEST(suite, name)  TEST(suite, name)
+#else
+  #define UNITTESTS_SCRIPT_LIVE_TEST(suite, name)  TEST(suite, DISABLED_##name)
+#endif
+
+
