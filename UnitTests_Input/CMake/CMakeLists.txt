@@ -53,7 +53,6 @@ option(XFILE_INI_FEATURE                                        "XFile INI forma
 option(XFILE_CFG_FEATURE                                        "XFile Config format"                                     ON )
 option(XFILE_TXT_FEATURE                                        "XFile Text format"                                       ON )
 
-option(GRP_OPENGL_FEATURE                                       "Graphics Open GL"                                        ON )
 option(GRP_FEATURE                                              "Graphics"                                                ON )
 option(GRP_BITMAP_FILE_BMP_FEATURE                              "Graphics Bitmap File BMP"                                ON )
 option(GRP_BITMAP_FILE_JPG_FEATURE                              "Graphics Bitmap File JPG"                                ON )

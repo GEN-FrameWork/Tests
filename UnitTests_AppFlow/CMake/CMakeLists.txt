@@ -80,7 +80,6 @@ option(INP_FEATURE                                              "Input"         
 option(GRP_FEATURE                                              "Graphics"                                                ON )
 option(GRP_2D_FEATURE                                           "Graphics 2D"                                             ON )
 option(GRP_DESKTOPMANAGER_FEATURE                               "Graphics Desktop Manager"                                ON )
-option(GRP_OPENGL_FEATURE                                       "Graphics Open GL"                                        OFF)
 
 option(DIO_FEATURE                                              "Input/Output"                                            ON )
 option(DIO_DNSRESOLVER_FEATURE                                  "DNS Resolver"                                            ON )
