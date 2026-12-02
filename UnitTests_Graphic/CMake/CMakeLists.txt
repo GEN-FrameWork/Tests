@@ -66,6 +66,7 @@ option(GRP_BITMAP_FILE_TGA_FEATURE                              "Graphics Bitmap
 option(GRP_VECTOR_FILE_SVG_FEATURE                              "Graphics Vector File SVG"                                ON )
 option(GRP_VECTOR_FILE_DXF_FEATURE                              "Graphics Vector File DXF"                                ON )
 option(GRP_VIDEO_FILE_AVI_FEATURE                               "Graphics Video File AVI"                                 ON )
+option(GRP_VIDEO_FILE_MP4_FEATURE                               "Graphics Video File MP4 (requires FFmpeg)"               OFF )
 option(GRP_STATISTICSCHARS_FEATURE                              "Graphics Statistics Chars"                               ON )
 
 option(INP_FEATURE                                              "Inputs"                                                  ON )
@@ -127,6 +128,9 @@ list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Gra
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Graphic_GRP2DVectorFileDXFRenderAGG.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Graphic_GRPVideoFile.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Graphic_GRPVideoFileAVI.cpp")
+if(GRP_VIDEO_FILE_MP4_FEATURE)
+  list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Graphic_GRPVideoFileMP4.cpp")
+endif()
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Graphic_GRPDesktopManager.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Graphic_GRPDisplayDevice.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Graphic_GRPScreenCFGChromes.cpp")

@@ -32,7 +32,7 @@
 
 /*---- DEFINES & ENUMS  ----------------------------------------------------------------------------------------------*/
 
-//#define DEVTESTS_CONSOLE_NOKEY
+#define DEVTESTS_CONSOLE_NOKEY
 
 #define DIOCOREPROTOCOL_DEBUG_ACTIVE
 #define DIOCOREPROTOCOL_HUMANFORMAT_ACTIVE

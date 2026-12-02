@@ -175,6 +175,23 @@
 #include "DIOATCMDGSM.h"
 #include "DIOSNMP.h"
 #include "DIOLedNeoPixelWS2812B.h"
+#ifdef DIO_CAMERA_ACTIVE
+#include "DIOCamera.h"
+#include "DIOCameraConfig.h"
+#include "DIOCameraDevice.h"
+#include "DIOCameraEnumDevices.h"
+#include "DIOCameraFrame.h"
+#endif
+
+#ifdef GRP_VIDEO_FILE_MP4_ACTIVE
+#include "GRPVideoFileMP4.h"
+#include "GRPFactory.h"
+#include "GRPBitmap.h"
+#include "GRPProperties.h"
+#include "XPath.h"
+#include "XPathsManager.h"
+#include "XTimer.h"
+#endif
 #include "DIOAlerts.h"
 #include "DIODynDNS_Manager.h"
 #include "DIOCoreProtocol_CFG.h"
@@ -746,7 +763,7 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_GPIO                          , _L("Test GPIO")                            },
                                                       { false  , Test_WebClient                     , _L("Test WebClient")                       },
                                                       { false  , Test_MPSSE                         , _L("Test MPSSE")                           },
-                                                      { true   , Test_ScraperWeb                    , _L("Test Scraper Script")                  },
+                                                      { false  , Test_ScraperWeb                    , _L("Test Scraper Script")                  },
                                                       { false  , Test_DNSResolver                   , _L("Test DNS Resolver")                    },
                                                       { false  , Test_DNSProtocolMitMServer         , _L("Test DNS Protocol MitM Server")        },
                                                       { false  , Test_DIOCheckTCPIPConnections      , _L("Test DIOCheckTCPIPConnections")        },
@@ -785,8 +802,9 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_XFileDFU                      , _L("Test XFile DFU")                       },
                                                       { false  , Test_SystemHostFile                , _L("Test System Host File")                },
                                                       { false  , Test_SystemBatteryLevel            , _L("Test System Battery Level")            },
-                                                      { false  , Test_LedNeoPixelWS2812B            , _L("Test Led NeoPixel WS2812B")            }, 
-                                                      { false  , Test_DIOPCap                       , _L("Test DIO PCap")                        },                                                      
+                                                      { false  , Test_LedNeoPixelWS2812B            , _L("Test Led NeoPixel WS2812B")            },
+                                                      { true   , Test_DIOCamera                     , _L("Test DIO Camera record MP4 15s")       },
+                                                      { false  , Test_DIOPCap                       , _L("Test DIO PCap")                        },
                                                       { false  , Test_XLicense                      , _L("Test XLicense")                        },
                                                       { false  , Test_XSerializable                 , _L("Test XSerializable")                   },
                                                       { false  , Test_InputSimulate                 , _L("Test Input Simulate")                  },
@@ -7537,6 +7555,265 @@ bool DEVTESTS_CONSOLE::Test_SystemBatteryLevel(DEVTESTS_CONSOLE* tests)
       tests->console->Printf(_L("\n Is in charge : %s.\n"), string.Get());	
       tests->console->Printf(_L(" Battery level : %d%%.\n"), batterylevel);	
     }
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+* 
+* @fn         bool DEVTESTS_CONSOLE::Test_DIOCamera(DEVTESTS_CONSOLE* tests)
+* @brief      Enumerate USB camera and record 15 seconds to an MP4 file
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_DIOCamera(DEVTESTS_CONSOLE* tests)
+{
+  bool status = false;
+
+  #if defined(DIO_CAMERA_ACTIVE) && defined(GRP_VIDEO_FILE_MP4_ACTIVE)
+
+  if(!tests || !tests->console) return false;
+
+  DIOCAMERAENUMDEVICES* enumdevices = GEN_DIOFACTORY.CreateCameraEnumDevices();
+  if(!enumdevices)
+    {
+      tests->console->Printf(_L(" DIOCAMERA: CreateCameraEnumDevices failed.\n"));
+      return false;
+    }
+
+  status = enumdevices->Search();
+
+  XVECTOR<DIOCAMERADEVICE*>* devices  = enumdevices->GetDevices();
+  XDWORD                     ndevices = devices ? devices->GetSize() : 0;
+
+  tests->console->Printf(_L(" DIOCAMERA: found %d device(s).\n"), ndevices);
+
+  for(XDWORD c=0; c<ndevices; c++)
+    {
+      DIOCAMERADEVICE* device = devices->Get(c);
+      if(!device) continue;
+
+      XCHAR* typestr = _L("UNKNOWN");
+      switch(device->GetType())
+        {
+          case DIOCAMERA_TYPE_USB_WEB  : typestr = _L("USB_WEB");  break;
+          case DIOCAMERA_TYPE_IP_MJPEG : typestr = _L("IP_MJPEG"); break;
+          case DIOCAMERA_TYPE_ANDROID  : typestr = _L("ANDROID");  break;
+          case DIOCAMERA_TYPE_RPI      : typestr = _L("RPI");      break;
+                              default  : break;
+        }
+
+      tests->console->Printf(_L("  [%02d] type=%-8s id=%s name=%s\n")
+                            , c
+                            , typestr
+                            , device->GetID()->Get()
+                            , device->GetName()->Get());
+    }
+
+  status = false;
+
+  DIOCAMERADEVICE* firstusb = NULL;
+  for(XDWORD c=0; c<ndevices; c++)
+    {
+      DIOCAMERADEVICE* device = devices->Get(c);
+      if(device && device->GetType() == DIOCAMERA_TYPE_USB_WEB)
+        {
+          firstusb = device;
+          break;
+        }
+    }
+
+  if(!firstusb)
+    {
+      tests->console->Printf(_L(" DIOCAMERA: no USB camera available for MP4 record.\n"));
+      GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+      return false;
+    }
+
+  const XDWORD camfps    = 15;
+  const XDWORD recordsec = 15;
+
+  DIOCAMERACONFIG config;
+  config.SetType(DIOCAMERA_TYPE_USB_WEB);
+  (*config.GetDeviceID()) = (*firstusb->GetID());
+  config.SetWidth(640);
+  config.SetHeight(480);
+  config.SetFPS(camfps);
+  config.SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
+
+  DIOCAMERA* camera = GEN_DIOFACTORY.CreateCamera(&config);
+  if(!camera)
+    {
+      tests->console->Printf(_L(" DIOCAMERA: CreateCamera failed.\n"));
+      GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+      return false;
+    }
+
+  if(!camera->Ini())
+    {
+      tests->console->Printf(_L(" DIOCAMERA: Ini failed.\n"));
+      GEN_DIOFACTORY.DeleteCamera(camera);
+      GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+      return false;
+    }
+
+  if(!camera->Activate())
+    {
+      tests->console->Printf(_L(" DIOCAMERA: Activate failed [%d]: %s\n")
+                            , camera->GetLastErrorCode()
+                            , camera->GetLastError()->Get());
+      camera->End();
+      GEN_DIOFACTORY.DeleteCamera(camera);
+      GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+      return false;
+    }
+
+  // Wait for first usable RGB24 frame to lock real size.
+  DIOCAMERAFRAME firstframe;
+  bool           gotfirst = false;
+  for(XDWORD tryframe=0; tryframe<100 && !gotfirst; tryframe++)
+    {
+      GEN_XSLEEP.MilliSeconds(50);
+      if(!camera->GetLastFrame(firstframe)) continue;
+      if(!firstframe.GetBuffer() || !firstframe.GetBuffer()->GetSize()) continue;
+      if(firstframe.GetPixelFormat() != DIOCAMERA_PIXELFORMAT_RGB24) continue;
+      if(!firstframe.GetWidth() || !firstframe.GetHeight()) continue;
+      gotfirst = true;
+    }
+
+  if(!gotfirst)
+    {
+      tests->console->Printf(_L(" DIOCAMERA: no RGB24 frames received before record start.\n"));
+      camera->Deactivate();
+      camera->End();
+      GEN_DIOFACTORY.DeleteCamera(camera);
+      GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+      return false;
+    }
+
+  XDWORD camwidth  = firstframe.GetWidth();
+  XDWORD camheight = firstframe.GetHeight();
+  XDWORD need      = camwidth * camheight * 3;
+
+  tests->console->Printf(_L(" DIOCAMERA: first frame %dx%d stride=%d bytes=%d\n")
+                        , camwidth
+                        , camheight
+                        , firstframe.GetStride()
+                        , firstframe.GetBuffer()->GetSize());
+
+  XPATH outpath;
+  GEN_XPATHSMANAGER.GetPathOfSection(XPATHSMANAGERSECTIONTYPE_ROOT, outpath);
+  outpath.Slash_Add();
+  outpath.Add(_L("devtests_camera_record.mp4"));
+
+  GRPVIDEOFILE_PROPERTYS props;
+  props.width     = camwidth;
+  props.height    = camheight;
+  props.framerate = camfps;
+  props.bitrate   = 1500000;
+  props.quality   = 75;
+  props.codecstr  = _L("H264");
+
+  GRPVIDEOFILEMP4 writer;
+  if(!writer.Create(outpath.Get(), props))
+    {
+      tests->console->Printf(_L(" DIOCAMERA: MP4 Create failed [%s].\n"), outpath.Get());
+      camera->Deactivate();
+      camera->End();
+      GEN_DIOFACTORY.DeleteCamera(camera);
+      GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+      return false;
+    }
+
+  GRPBITMAP* bitmap = GRPFACTORY::GetInstance().CreateBitmap((int)camwidth, (int)camheight, GRPPROPERTYMODE_24_RGB_888);
+  if(!bitmap)
+    {
+      tests->console->Printf(_L(" DIOCAMERA: CreateBitmap failed.\n"));
+      writer.Close();
+      camera->Deactivate();
+      camera->End();
+      GEN_DIOFACTORY.DeleteCamera(camera);
+      GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+      return false;
+    }
+
+  tests->console->Printf(_L(" DIOCAMERA: recording %d seconds to [%s] (codec=%s)...\n")
+                        , recordsec
+                        , outpath.Get()
+                        , writer.GetPropertys()->codecstr.Get());
+
+  XTIMER* timer = GEN_XFACTORY.CreateTimer();
+  XDWORD  written = 0;
+  XQWORD  lastseq = firstframe.GetSequence();
+  bool    haveframe = true;
+
+  // Encode the first frame we already have.
+  if(firstframe.GetBuffer()->GetSize() >= need && (XDWORD)bitmap->GetBufferSize() >= need)
+    {
+      memcpy(bitmap->GetBuffer(), firstframe.GetBuffer()->Get(), need);
+      if(writer.AddBitmapFrame(bitmap)) written++;
+    }
+
+  if(timer) timer->Reset();
+
+  while(timer && timer->GetMeasureSeconds() < recordsec)
+    {
+      GEN_XSLEEP.MilliSeconds(20);
+
+      DIOCAMERAFRAME frame;
+      if(!camera->GetLastFrame(frame)) continue;
+      if(!frame.GetBuffer() || !frame.GetBuffer()->GetSize()) continue;
+      if(frame.GetPixelFormat() != DIOCAMERA_PIXELFORMAT_RGB24) continue;
+      if(haveframe && frame.GetSequence() == lastseq) continue;
+      if(frame.GetWidth() != camwidth || frame.GetHeight() != camheight) continue;
+
+      haveframe = true;
+      lastseq   = frame.GetSequence();
+
+      if(frame.GetBuffer()->GetSize() < need) continue;
+      if((XDWORD)bitmap->GetBufferSize() < need) continue;
+
+      memcpy(bitmap->GetBuffer(), frame.GetBuffer()->Get(), need);
+
+      if(writer.AddBitmapFrame(bitmap))
+        {
+          written++;
+          if((written % camfps) == 0)
+            {
+              tests->console->Printf(_L("  recorded %d frame(s), t=%d s\n")
+                                    , written
+                                    , (int)timer->GetMeasureSeconds());
+            }
+        }
+    }
+
+  writer.Close();
+  camera->Deactivate();
+  camera->End();
+
+  GRPFACTORY::GetInstance().DeleteBitmap(bitmap);
+  if(timer) GEN_XFACTORY.DeleteTimer(timer);
+
+  GEN_DIOFACTORY.DeleteCamera(camera);
+  GEN_DIOFACTORY.DeleteCameraEnumDevices(enumdevices);
+
+  tests->console->Printf(_L(" DIOCAMERA: wrote %d frame(s) to [%s].\n"), written, outpath.Get());
+  status = (written > 0);
+
+  #elif defined(DIO_CAMERA_ACTIVE)
+
+  if(tests && tests->console) tests->console->Printf(_L(" DIOCAMERA: MP4 feature not active; enable GRP_VIDEO_FILE_MP4_FEATURE.\n"));
+
+  #else
+
+  if(tests && tests->console) tests->console->Printf(_L(" DIOCAMERA: feature not active in this build.\n"));
+
+  #endif
 
   return status;
 }

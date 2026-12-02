@@ -39,6 +39,8 @@
 #endif
 
 #include "GRPVideoFile.h"
+#include "GRPBitmap.h"
+#include "GRPProperties.h"
 
 
 /*---- PRECOMPILATION INCLUDES ---------------------------------------------------------------------------------------*/
@@ -66,9 +68,38 @@ TEST(UNITTESTS_GRPVIDEOFILE_CLASSNAME, PropertysDefaultsAndOpenMissing)
   EXPECT_EQ(props.height, 0u);
   EXPECT_EQ(props.nframes, 0u);
   EXPECT_EQ(props.framerate, 0u);
+  EXPECT_EQ(props.bitrate, 0u);
+  EXPECT_EQ(props.quality, 0u);
+  EXPECT_EQ(props.pixelformat, GRPPROPERTYMODE_24_RGB_888);
+  EXPECT_TRUE(props.framesareencoded);
 
   GRPVIDEOFILE videofile;
   EXPECT_FALSE(videofile.Open(_L("unittests_graphic_missing_no_such.avi")));
+  EXPECT_FALSE(videofile.AddBitmapFrame(NULL));
+  EXPECT_EQ(videofile.GetBitmapFrame(0), (GRPBITMAP*)NULL);
+}
+
+
+TEST(UNITTESTS_GRPVIDEOFILE_CLASSNAME, CreateByExtension)
+{
+  #ifdef GRP_VIDEO_FILE_AVI_ACTIVE
+  {
+    GRPVIDEOFILE* avi = GRPVIDEOFILE::CreateByExtension(_L("clip.avi"));
+    EXPECT_NE(avi, (GRPVIDEOFILE*)NULL);
+    GRPVIDEOFILE::DeleteInstance(avi);
+  }
+  #endif
+
+  #ifdef GRP_VIDEO_FILE_MP4_ACTIVE
+  {
+    GRPVIDEOFILE* mp4 = GRPVIDEOFILE::CreateByExtension(_L("clip.mp4"));
+    EXPECT_NE(mp4, (GRPVIDEOFILE*)NULL);
+    GRPVIDEOFILE::DeleteInstance(mp4);
+  }
+  #endif
+
+  EXPECT_EQ(GRPVIDEOFILE::CreateByExtension(_L("clip.xyz")), (GRPVIDEOFILE*)NULL);
+  EXPECT_EQ(GRPVIDEOFILE::CreateByExtension(NULL), (GRPVIDEOFILE*)NULL);
 }
 
 

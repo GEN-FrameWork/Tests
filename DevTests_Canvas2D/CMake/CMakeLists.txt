@@ -54,7 +54,7 @@ option(GRP_2D_FEATURE                                           "Graphics 2D"   
 option(INP_FEATURE                                              "Inputs"                                                  ON )
 
 option(DIO_STREAMTLS_FEATURE                                    "Stream TLS"                                              ON )    
-option(DIO_CAMERA_FEATURE                                       "Camera API"                                              ON )
+option(DIO_CAMERA_FEATURE                                       "Data Input/Output Camera"                                ON )
 option(DIO_LOCATION_FEATURE                                     "Location API"                                            ON ) 
 
 option(SCRIPT_FEATURE                                           "Scripts"                                                 ON )

@@ -229,7 +229,8 @@ class DEVTESTS_CONSOLE : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACH
     static bool                     Test_XFileDFU                       (DEVTESTS_CONSOLE* tests);  
     static bool                     Test_SystemHostFile                 (DEVTESTS_CONSOLE* tests);  
     static bool                     Test_SystemBatteryLevel             (DEVTESTS_CONSOLE* tests);      
-    static bool                     Test_LedNeoPixelWS2812B             (DEVTESTS_CONSOLE* tests);  
+    static bool                     Test_LedNeoPixelWS2812B             (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_DIOCamera                      (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DIOPCap                        (DEVTESTS_CONSOLE* tests);
     static bool                     Test_XLicense                       (DEVTESTS_CONSOLE* tests);
     static bool                     Test_XSerializable                  (DEVTESTS_CONSOLE* tests);
