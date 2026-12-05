@@ -39,6 +39,8 @@
 #include "gtest/gtest.h"
 #endif
 
+#include <string.h>
+
 #include "GRPVideoFileMP4.h"
 #include "GRPFactory.h"
 #include "GRPBitmap.h"
@@ -122,11 +124,95 @@ TEST(UNITTESTS_GRPVIDEOFILEMP4_CLASSNAME, CreateAddBitmapCloseOpenRoundTrip)
   EXPECT_GT(sizeframe, 0u);
   if(data) GEN_DELETE_ARRAY data;
 
-  GRPBITMAP* decoded = reader.GetBitmapFrame(0);
-  EXPECT_NE(decoded, (GRPBITMAP*)NULL);
-  if(decoded) GRPFACTORY::GetInstance().DeleteBitmap(decoded);
+  GRPBITMAP* decoded0 = reader.GetBitmapFrame(0);
+  EXPECT_NE(decoded0, (GRPBITMAP*)NULL);
+  if(decoded0) GRPFACTORY::GetInstance().DeleteBitmap(decoded0);
+
+  // Incremental forward decode (H1): second frame must succeed without full restart.
+  if(reader.GetPropertys()->nframes >= 2u)
+    {
+      GRPBITMAP* decoded1 = reader.GetBitmapFrame(1);
+      EXPECT_NE(decoded1, (GRPBITMAP*)NULL);
+      if(decoded1) GRPFACTORY::GetInstance().DeleteBitmap(decoded1);
+
+      // Same-frame re-query (pause path): must still work via cached AVFrame + decode Sws.
+      GRPBITMAP* decoded1b = reader.GetBitmapFrame(1);
+      EXPECT_NE(decoded1b, (GRPBITMAP*)NULL);
+      if(decoded1b) GRPFACTORY::GetInstance().DeleteBitmap(decoded1b);
+
+      // Seek backward: flush path.
+      GRPBITMAP* decoded0b = reader.GetBitmapFrame(0);
+      EXPECT_NE(decoded0b, (GRPBITMAP*)NULL);
+      if(decoded0b) GRPFACTORY::GetInstance().DeleteBitmap(decoded0b);
+    }
 
   EXPECT_TRUE(reader.Close());
+  UNITTESTS_GRAPHIC_HELPER::EraseAsset(xpath);
+}
+
+
+TEST(UNITTESTS_GRPVIDEOFILEMP4_CLASSNAME, CreateAddAudioCloseOpenRoundTrip)
+{
+  XPATH xpath;
+  ASSERT_TRUE(UNITTESTS_GRAPHIC_HELPER::BuildAssetPath(xpath, _L("unittests_graphic_tiny_av.mp4")));
+  UNITTESTS_GRAPHIC_HELPER::EraseAsset(xpath);
+
+  GRPBITMAP* bitmap = GRPFACTORY::GetInstance().CreateBitmap(64, 64, GRPPROPERTYMODE_32_RGBA_8888);
+  ASSERT_NE(bitmap, (GRPBITMAP*)NULL);
+
+  GRP2DCOLOR_RGBA8 blue(0, 0, 255, 255);
+  for(int y=0; y<64; y++)
+    {
+      for(int x=0; x<64; x++)
+        {
+          bitmap->PutPixel(x, y, &blue);
+        }
+    }
+
+  GRPVIDEOFILE_PROPERTYS props;
+  props.width           = 64;
+  props.height          = 64;
+  props.framerate       = 10;
+  props.bitrate         = 500000;
+  props.codecstr        = _L("H264");
+  props.hasaudio        = true;
+  props.audiosamplerate = 48000;
+  props.audiochannels   = 1;
+  props.audiobitrate    = 64000;
+  props.audiocodecstr   = _L("AAC");
+
+  GRPVIDEOFILEMP4 writer;
+  bool            created = writer.Create(xpath.Get(), props);
+  if(!created)
+    {
+      GRPFACTORY::GetInstance().DeleteBitmap(bitmap);
+      GTEST_SKIP() << "FFmpeg video/AAC encoder unavailable in this FFmpeg build";
+    }
+
+  EXPECT_TRUE(writer.AddBitmapFrame(bitmap));
+  EXPECT_TRUE(writer.AddBitmapFrame(bitmap));
+
+  // One AAC frame is typically 1024 samples; feed a bit more than two frames of silence.
+  const XDWORD nsamples = 2048;
+  const XDWORD nbytes   = nsamples * props.audiochannels * 2;
+  XBYTE*       pcm      = GEN_NEW XBYTE[nbytes];
+  ASSERT_NE(pcm, (XBYTE*)NULL);
+  memset(pcm, 0, nbytes);
+
+  EXPECT_TRUE(writer.AddAudioSamples(pcm, nbytes, nsamples, props.audiosamplerate, props.audiochannels));
+  GEN_DELETE_ARRAY pcm;
+
+  EXPECT_TRUE(writer.Close());
+  GRPFACTORY::GetInstance().DeleteBitmap(bitmap);
+
+  GRPVIDEOFILEMP4 reader;
+  ASSERT_TRUE(reader.Open(xpath.Get()));
+  EXPECT_TRUE(reader.GetPropertys()->hasaudio);
+  EXPECT_EQ(reader.GetPropertys()->audiosamplerate, 48000u);
+  EXPECT_EQ(reader.GetPropertys()->audiochannels, 1u);
+  EXPECT_GE(reader.GetPropertys()->nframes, 1u);
+  EXPECT_TRUE(reader.Close());
+
   UNITTESTS_GRAPHIC_HELPER::EraseAsset(xpath);
 }
 
