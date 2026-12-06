@@ -61,6 +61,49 @@ namespace TEST_XCLIPBOARD
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @class      UNITTESTS_XCLIPBOARD_MOCK
+* @brief      In-memory clipboard so unit tests never touch the OS clipboard (avoids flaky OpenClipboard races).
+* @ingroup    UNIT TEST
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+class UNITTESTS_XCLIPBOARD_MOCK : public XCLIPBOARD
+{
+  public:
+
+    bool SetText(XSTRING& text) override
+      {
+        buffer = text;
+        hastext = !buffer.IsEmpty();
+        return true;
+      }
+
+    bool GetText(XSTRING& text) override
+      {
+        text = buffer;
+        return hastext;
+      }
+
+    bool Clear() override
+      {
+        buffer.Empty();
+        hastext = false;
+        return true;
+      }
+
+    bool HasText() override
+      {
+        return hastext;
+      }
+
+  private:
+
+    XSTRING buffer;
+    bool    hastext = false;
+};
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         static void EnsureXClipboardInstance()
 * @brief      Asserts the XCLIPBOARD singleton is already installed by application bootstrap.
 * @ingroup    UNIT TEST
@@ -79,22 +122,41 @@ static void EnsureXClipboardInstance()
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         static void RestoreClipboardText(bool hadprevious, XSTRING& previous)
-* @brief      Restores prior clipboard contents after a test mutates the OS clipboard.
+* @class      UNITTESTS_XCLIPBOARD_SCOPEDMOCK
+* @brief      Installs the in-memory mock for the lifetime of a functional clipboard test.
 * @ingroup    UNIT TEST
 *
 * --------------------------------------------------------------------------------------------------------------------*/
-static void RestoreClipboardText(bool hadprevious, XSTRING& previous)
+class UNITTESTS_XCLIPBOARD_SCOPEDMOCK
 {
-  if(hadprevious)
-    {
-      GEN_XCLIPBOARD.SetText(previous);
-    }
-  else
-    {
-      GEN_XCLIPBOARD.Clear();
-    }
-}
+  public:
+
+    UNITTESTS_XCLIPBOARD_SCOPEDMOCK()
+      {
+        EnsureXClipboardInstance();
+        original = &XCLIPBOARD::GetInstance();
+        mock     = GEN_NEW UNITTESTS_XCLIPBOARD_MOCK();
+        EXPECT_NE(mock, nullptr);
+        if(mock) EXPECT_TRUE(XCLIPBOARD::SetInstance(mock));
+      }
+
+   ~UNITTESTS_XCLIPBOARD_SCOPEDMOCK()
+      {
+        if(original) XCLIPBOARD::SetInstance(original);
+        if(mock)
+          {
+            GEN_DELETE mock;
+            mock = NULL;
+          }
+      }
+
+    bool Ok() const { return mock != NULL; }
+
+  private:
+
+    XCLIPBOARD*                 original = NULL;
+    UNITTESTS_XCLIPBOARD_MOCK*  mock     = NULL;
+};
 
 
 TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, SetInstanceNull)
@@ -149,65 +211,45 @@ TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, DelInstanceTwice)
 
 TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, SetGetTextRoundTrip)
 {
-  EnsureXClipboardInstance();
-
-  XSTRING previous;
-  bool    hadprevious = GEN_XCLIPBOARD.GetText(previous);
+  UNITTESTS_XCLIPBOARD_SCOPEDMOCK scope;
+  ASSERT_TRUE(scope.Ok());
 
   XSTRING text;
   text = _L("GEN XClipboard unit test");
 
-  if(!GEN_XCLIPBOARD.SetText(text))
-    {
-      GTEST_SKIP() << "System clipboard unavailable (no display / access denied).";
-    }
-
+  EXPECT_TRUE(GEN_XCLIPBOARD.SetText(text));
   EXPECT_TRUE(GEN_XCLIPBOARD.HasText());
 
   XSTRING got;
   EXPECT_TRUE(GEN_XCLIPBOARD.GetText(got));
   EXPECT_STREQ(got.Get(), text.Get());
-
-  RestoreClipboardText(hadprevious, previous);
 }
 
 
 TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, SetGetTextUnicode)
 {
-  EnsureXClipboardInstance();
-
-  XSTRING previous;
-  bool    hadprevious = GEN_XCLIPBOARD.GetText(previous);
+  UNITTESTS_XCLIPBOARD_SCOPEDMOCK scope;
+  ASSERT_TRUE(scope.Ok());
 
   XSTRING text;
   text = _L("áéíóú ñ © 日本語");
 
-  if(!GEN_XCLIPBOARD.SetText(text))
-    {
-      GTEST_SKIP() << "System clipboard unavailable (no display / access denied).";
-    }
+  EXPECT_TRUE(GEN_XCLIPBOARD.SetText(text));
 
   XSTRING got;
   EXPECT_TRUE(GEN_XCLIPBOARD.GetText(got));
   EXPECT_STREQ(got.Get(), text.Get());
-
-  RestoreClipboardText(hadprevious, previous);
 }
 
 
 TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, SetTextEmpty)
 {
-  EnsureXClipboardInstance();
-
-  XSTRING previous;
-  bool    hadprevious = GEN_XCLIPBOARD.GetText(previous);
+  UNITTESTS_XCLIPBOARD_SCOPEDMOCK scope;
+  ASSERT_TRUE(scope.Ok());
 
   XSTRING marker;
   marker = _L("before-empty");
-  if(!GEN_XCLIPBOARD.SetText(marker))
-    {
-      GTEST_SKIP() << "System clipboard unavailable (no display / access denied).";
-    }
+  EXPECT_TRUE(GEN_XCLIPBOARD.SetText(marker));
 
   XSTRING empty;
   EXPECT_TRUE(GEN_XCLIPBOARD.SetText(empty));
@@ -219,63 +261,43 @@ TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, SetTextEmpty)
     }
   else
     {
-      // Some backends treat empty clipboard as "no text".
+      // Mock treats empty clipboard as "no text" (GetText returns false).
       EXPECT_FALSE(GEN_XCLIPBOARD.HasText());
     }
-
-  RestoreClipboardText(hadprevious, previous);
 }
 
 
 TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, Clear)
 {
-  EnsureXClipboardInstance();
-
-  XSTRING previous;
-  bool    hadprevious = GEN_XCLIPBOARD.GetText(previous);
+  UNITTESTS_XCLIPBOARD_SCOPEDMOCK scope;
+  ASSERT_TRUE(scope.Ok());
 
   XSTRING text;
   text = _L("clear-me");
 
-  if(!GEN_XCLIPBOARD.SetText(text))
-    {
-      GTEST_SKIP() << "System clipboard unavailable (no display / access denied).";
-    }
-
+  EXPECT_TRUE(GEN_XCLIPBOARD.SetText(text));
   EXPECT_TRUE(GEN_XCLIPBOARD.Clear());
 
   XSTRING got;
-  if(GEN_XCLIPBOARD.GetText(got))
-    {
-      EXPECT_TRUE(got.IsEmpty());
-    }
-
-  RestoreClipboardText(hadprevious, previous);
+  EXPECT_FALSE(GEN_XCLIPBOARD.GetText(got));
+  EXPECT_TRUE(got.IsEmpty());
+  EXPECT_FALSE(GEN_XCLIPBOARD.HasText());
 }
 
 
 TEST(UNITTESTS_XCLIPBOARD_CLASSNAME, HasTextAfterSet)
 {
-  EnsureXClipboardInstance();
-
-  XSTRING previous;
-  bool    hadprevious = GEN_XCLIPBOARD.GetText(previous);
+  UNITTESTS_XCLIPBOARD_SCOPEDMOCK scope;
+  ASSERT_TRUE(scope.Ok());
 
   XSTRING text;
   text = _L("has-text");
 
-  if(!GEN_XCLIPBOARD.SetText(text))
-    {
-      GTEST_SKIP() << "System clipboard unavailable (no display / access denied).";
-    }
-
+  EXPECT_TRUE(GEN_XCLIPBOARD.SetText(text));
   EXPECT_TRUE(GEN_XCLIPBOARD.HasText());
-
-  RestoreClipboardText(hadprevious, previous);
 }
 
 
 }
 #endif // XCLIPBOARD_ACTIVE
 #endif // GOOGLETEST_ACTIVE
-

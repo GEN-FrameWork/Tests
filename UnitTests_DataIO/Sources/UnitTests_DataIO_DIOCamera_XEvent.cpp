@@ -66,6 +66,9 @@ TEST(DIOCAMERA_XEVENT, ConstructAndDefaults)
   EXPECT_EQ(event.GetFrame(), (DIOCAMERAFRAME*)NULL);
   EXPECT_EQ(event.GetErrorCode(), 0);
   ASSERT_NE(event.GetErrorMessage(), (XSTRING*)NULL);
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  EXPECT_FLOAT_EQ(event.GetMotionScore(), 0.0f);
+  #endif
 }
 
 
@@ -78,11 +81,17 @@ TEST(DIOCAMERA_XEVENT, Setters)
   event.SetFrame(&frame);
   event.SetErrorCode(42);
   event.GetErrorMessage()->Set(_L("test error"));
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  event.SetMotionScore(0.25f);
+  #endif
 
   EXPECT_EQ(event.GetCamera(), (DIOCAMERA*)NULL);
   EXPECT_EQ(event.GetFrame(), &frame);
   EXPECT_EQ(event.GetErrorCode(), 42);
   EXPECT_EQ(event.GetErrorMessage()->Compare(_L("test error")), 0);
+  #ifdef DIO_CAMERA_MOTIONDETECT_ACTIVE
+  EXPECT_FLOAT_EQ(event.GetMotionScore(), 0.25f);
+  #endif
 }
 
 
