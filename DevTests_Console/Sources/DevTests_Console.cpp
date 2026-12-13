@@ -8431,16 +8431,11 @@ bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
   TESTSERIALIZABLE      testserializable;
   TESTSERIALIZABLE      testserializable2;
 
-//serializationmethod = XSERIALIZABLE::CreateInstance(buffer);
-
   xrand = GEN_XFACTORY.CreateRand();
   if(!xrand)
     {
       return false;
     }
-
-  serializationmethod = XSERIALIZABLE::CreateInstance(xfileJSON);
-
 
   testserializable.SetValue1(xrand->Max(10000));
   testserializable.GetString1()->Set(_L("hola radiola main"));
@@ -8458,6 +8453,13 @@ bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
         }
     }
 
+  // JSON codec
+  serializationmethod = XSERIALIZABLE::CreateInstance(xfileJSON);
+  if(!serializationmethod)
+    {
+      GEN_XFACTORY.DeleteRand(xrand);
+      return false;
+    }
 
   testserializable.DoSerialize(serializationmethod);
   xfileJSON.EncodeAllLines(true);  
@@ -8468,6 +8470,61 @@ bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
   xfileJSON.ShowTraceJSON(XTRACE_COLOR_GREEN);
 
   GEN_DELETE serializationmethod;
+
+  #ifdef XSERIALIZABLE_BINARY_ACTIVE
+  // Binary serialization (same Serialize()/Deserialize() as JSON)
+  {
+    TESTSERIALIZABLE testserializable_bin;
+
+    buffer.Empty();
+
+    serializationmethod = XSERIALIZABLE::CreateInstance(buffer);
+    if(!serializationmethod)
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(!testserializable.DoSerialize(serializationmethod))
+      {
+        GEN_DELETE serializationmethod;
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    GEN_DELETE serializationmethod;
+
+    serializationmethod = XSERIALIZABLE::CreateInstance(buffer);
+    if(!serializationmethod)
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(!testserializable_bin.DoDeserialize(serializationmethod))
+      {
+        GEN_DELETE serializationmethod;
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    GEN_DELETE serializationmethod;
+
+    if(testserializable_bin.GetValue1() != testserializable.GetValue1())
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(testserializable_bin.GetString1()->Compare(testserializable.GetString1()->Get()))
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[XSerializable Binary] round-trip OK (%d bytes)"), buffer.GetSize());
+  }
+  #endif
 
   GEN_XFACTORY.DeleteRand(xrand);
 

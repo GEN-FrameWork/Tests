@@ -40,6 +40,7 @@ option(XLICENSE_FEATURE                                         "License functio
     
 option(XSERIALIZABLE_BINARY_FEATURE                             "Serializable Binary"                                     ON )
 option(XSERIALIZABLE_JSON_FEATURE                               "Serializable JSON"                                       ON )
+option(XASN1_FEATURE                                            "ANS.1 / XBER support"                                    ON )
     
 option(XFILE_HEX_FEATURE                                        "XFile HEX format"                                        ON )  
 option(XFILE_DFU_FEATURE                                        "XFile DFU format"                                        ON )  

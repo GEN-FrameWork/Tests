@@ -356,5 +356,34 @@ TEST(UNITTESTS_XSERIALIZABLE_CLASSNAME, XVectorAddBoxesElementsSoXVectorExtractR
 }
 
 
+#ifdef XSERIALIZABLE_BINARY_ACTIVE
+TEST(UNITTESTS_XSERIALIZABLE_CLASSNAME, BinaryRoundTripPreservesPrimitiveAndNestedFields)
+{
+  XBUFFER               buffer;
+  XSERIALIZATIONMETHOD* writer = XSERIALIZABLE::CreateInstance(buffer);
+  ASSERT_TRUE(writer != NULL);
+
+  TESTSERIALIZABLEWIDGET source;
+  source.SetCounter(42);
+  source.SetLabel(_L("hello"));
+  source.GetNested().SetInnerValue(7);
+
+  EXPECT_TRUE(source.DoSerialize(writer));
+  GEN_DELETE writer;
+
+  XSERIALIZATIONMETHOD* reader = XSERIALIZABLE::CreateInstance(buffer);
+  ASSERT_TRUE(reader != NULL);
+
+  TESTSERIALIZABLEWIDGET destination;
+  EXPECT_TRUE(destination.DoDeserialize(reader));
+  GEN_DELETE reader;
+
+  EXPECT_EQ(destination.GetCounter(), 42);
+  EXPECT_EQ(destination.GetLabel().Compare(_L("hello")), 0);
+  EXPECT_EQ(destination.GetNested().GetInnerValue(), 7);
+}
+#endif
+
+
 }
 #endif
