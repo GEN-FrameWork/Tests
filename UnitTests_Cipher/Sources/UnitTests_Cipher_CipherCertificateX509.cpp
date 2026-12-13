@@ -40,8 +40,13 @@
 
 #include "CipherCertificateX509.h"
 #include "CipherKeyPublicRSA.h"
+#include "CipherKeySymmetrical.h"
 #include "XBuffer.h"
 #include "XString.h"
+
+#ifdef CIPHER_ASYMMETRIC_MLDSA65_ACTIVE
+#include "CipherMLDSA65.h"
+#endif
 
 #include <string.h>
 
@@ -166,6 +171,63 @@ TEST(UNITTESTS_CIPHERCERTIFICATEX509_CLASSNAME, DecodeRejectsGarbageDER)
   CIPHERCERTIFICATEX509 certificate;
   EXPECT_FALSE(certificate.Decode(garbage));
 }
+
+
+#ifdef CIPHER_ASYMMETRIC_MLDSA65_ACTIVE
+TEST(UNITTESTS_CIPHERCERTIFICATEX509_CLASSNAME, EncodeSelfSignedMLDSA65RoundTripsDecodeVerifyAndSAN)
+{
+  CIPHERMLDSA65        mldsa;
+  XBUFFER              publicraw;
+  XBUFFER              privateraw;
+  CIPHERKEYSYMMETRICAL publickey;
+  CIPHERKEYSYMMETRICAL privatekey;
+  XBUFFER              certder;
+  CIPHERCERTIFICATEX509 encoder;
+  CIPHERCERTIFICATEX509 decoded;
+
+  ASSERT_TRUE(mldsa.KeyPair_Create(publicraw, privateraw));
+
+  publickey.SetType(CIPHERKEYTYPE_MLDSA65_PUBLIC);
+  privatekey.SetType(CIPHERKEYTYPE_MLDSA65_PRIVATE);
+  ASSERT_TRUE(publickey.Set(publicraw));
+  ASSERT_TRUE(privatekey.Set(privateraw));
+
+  ASSERT_TRUE(encoder.EncodeSelfSigned(&privatekey, &publickey, _L("localhost"), certder));
+  EXPECT_GT(certder.GetSize(), (XDWORD)0);
+
+  ASSERT_TRUE(decoded.Decode(certder));
+  EXPECT_EQ(decoded.GetAlgorithmType(), CIPHERCERTIFICATEX509_ALGORITHM_TYPE_MLDSA65);
+  EXPECT_TRUE(decoded.IsSelfSigned());
+  EXPECT_TRUE(decoded.IsValidDates());
+  EXPECT_TRUE(decoded.IsPublicCipherKeyValid());
+  EXPECT_TRUE(decoded.VerifySignature(decoded.GetPublicCipherKey()));
+  EXPECT_TRUE(decoded.IsServerNameValid(_L("localhost")));
+  EXPECT_FALSE(decoded.IsServerNameValid(_L("evil.example")));
+}
+
+
+TEST(UNITTESTS_CIPHERCERTIFICATEX509_CLASSNAME, EncodeSelfSignedRejectsNullOrEmptyCommonName)
+{
+  CIPHERMLDSA65        mldsa;
+  XBUFFER              publicraw;
+  XBUFFER              privateraw;
+  CIPHERKEYSYMMETRICAL publickey;
+  CIPHERKEYSYMMETRICAL privatekey;
+  XBUFFER              certder;
+  CIPHERCERTIFICATEX509 encoder;
+
+  ASSERT_TRUE(mldsa.KeyPair_Create(publicraw, privateraw));
+  publickey.SetType(CIPHERKEYTYPE_MLDSA65_PUBLIC);
+  privatekey.SetType(CIPHERKEYTYPE_MLDSA65_PRIVATE);
+  ASSERT_TRUE(publickey.Set(publicraw));
+  ASSERT_TRUE(privatekey.Set(privateraw));
+
+  EXPECT_FALSE(encoder.EncodeSelfSigned(&privatekey, &publickey, NULL, certder));
+  EXPECT_FALSE(encoder.EncodeSelfSigned(&privatekey, &publickey, _L(""), certder));
+  EXPECT_FALSE(encoder.EncodeSelfSigned(NULL, &publickey, _L("localhost"), certder));
+  EXPECT_FALSE(encoder.EncodeSelfSigned(&privatekey, NULL, _L("localhost"), certder));
+}
+#endif
 
 
 }

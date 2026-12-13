@@ -39,6 +39,7 @@
 #endif
 
 #include "CipherX25519MLKEM768.h"
+#include "CipherMLKEM768.h"
 #include "XBuffer.h"
 
 #include <string.h>
@@ -116,6 +117,42 @@ TEST(UNITTESTS_CIPHERX25519MLKEM768_CLASSNAME, ClientSharedSecretRejectsWrongSiz
   bool invalid = false;
   EXPECT_FALSE(client.ClientSharedSecret_Create(wrongsize, clientsecret, &invalid));
   EXPECT_TRUE(invalid);
+}
+
+
+TEST(UNITTESTS_CIPHERX25519MLKEM768_CLASSNAME, RFC10024_ClientShareOrderIsMLKEMThenX25519)
+{
+  CIPHERX25519MLKEM768 client;
+  XBUFFER clientshare;
+  ASSERT_TRUE(client.ClientKeyShare_Create(clientshare));
+  ASSERT_EQ(clientshare.GetSize(), (XDWORD)CIPHERX25519MLKEM768_CLIENTSHARESIZE);
+  EXPECT_EQ(CIPHERMLKEM768_PUBLICKEYSIZE + 32, (int)CIPHERX25519MLKEM768_CLIENTSHARESIZE);
+
+  XBUFFER mlkempublic;
+  ASSERT_TRUE(mlkempublic.Add(clientshare.Get(), CIPHERMLKEM768_PUBLICKEYSIZE));
+
+  CIPHERMLKEM768 mlkem;
+  EXPECT_TRUE(mlkem.PublicKey_Check(mlkempublic));
+}
+
+
+TEST(UNITTESTS_CIPHERX25519MLKEM768_CLASSNAME, RFC10024_SharedSecretOrderIsMLKEMThenX25519)
+{
+  CIPHERX25519MLKEM768 client;
+  XBUFFER clientshare;
+  ASSERT_TRUE(client.ClientKeyShare_Create(clientshare));
+
+  CIPHERX25519MLKEM768 server;
+  XBUFFER servershare;
+  XBUFFER serversecret;
+  bool serverinvalid = false;
+  ASSERT_TRUE(server.ServerKeyShare_Create(clientshare, servershare, serversecret, &serverinvalid));
+  EXPECT_FALSE(serverinvalid);
+  ASSERT_EQ(serversecret.GetSize(), (XDWORD)CIPHERX25519MLKEM768_SHAREDSECRETSIZE);
+  EXPECT_EQ(CIPHERMLKEM768_SHAREDSECRETSIZE + 32, (int)CIPHERX25519MLKEM768_SHAREDSECRETSIZE);
+
+  ASSERT_EQ(servershare.GetSize(), (XDWORD)CIPHERX25519MLKEM768_SERVERSHARESIZE);
+  EXPECT_EQ(CIPHERMLKEM768_CIPHERTEXTSIZE + 32, (int)CIPHERX25519MLKEM768_SERVERSHARESIZE);
 }
 
 

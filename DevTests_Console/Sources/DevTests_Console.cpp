@@ -92,6 +92,9 @@
 #include "CipherCertificateX509Validator.h"
 #include "CipherRSA.h"
 #include "CipherECDSAX25519.h"
+#include "CipherX25519MLKEM768.h"
+
+#include "DIOStreamTLSMessages.h"
 #include "DIOStreamTLS13KeySchedule.h"
 #include "DIOStreamTLSRecord.h"
 #include "DIOStreamTLSMessagesHandShakeServerFlight.h"
@@ -188,10 +191,9 @@
 #include "GRPFactory.h"
 #include "GRPBitmap.h"
 #include "GRPProperties.h"
-#include "XPath.h"
 #include "XPathsManager.h"
-#include "XTimer.h"
 #endif
+
 #include "DIOAlerts.h"
 #include "DIODynDNS_Manager.h"
 #include "DIOCoreProtocol_CFG.h"
@@ -775,11 +777,14 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_Cipher_AESGCM                 , _L("Test Cipher AES GCM")                  }, 
                                                       { false  , Test_CipherFileKeys                , _L("Test Cipher File Keys")                },         
                                                       { false  , Test_CipherRSA                     , _L("Test Cipher RSA")                      },         
-                                                      { false  , Test_CipherECDSAX25519             , _L("Test Cipher Curve 25519")              },         
+                                                      { false  , Test_CipherECDSAX25519             , _L("Test Cipher Curve 25519")              },
+                                                      { false  , Test_CipherX25519MLKEM768          , _L("Test Cipher X25519MLKEM768")           },
                                                       { false  , Test_DIOStreamTCPIP                , _L("Test DIO Stream TCPIP")                },
                                                       { false  , Test_DIOStreamTLS_KeySchedule      , _L("Test DIO Stream TLS Key Schedule")     },
                                                       { false  , Test_DIOStreamTLS_Record           , _L("Test DIO Stream TLS Record")           },
-                                                      { false  , Test_DIOStreamTLS                  , _L("Test DIO Stream TLS")                  },        
+                                                      { false  , Test_DIOStreamTLS                  , _L("Test DIO Stream TLS")                  },
+                                                      { false  , Test_DIOStreamTLS_PQCConfig        , _L("Test DIO Stream TLS PQC Config")       },
+                                                      { false  , Test_DIOStreamTLS_PQCBench         , _L("Test DIO Stream TLS PQC Bench")        },        
                                                       { false  , Test_SystemCPUUsage                , _L("Test System CPU Usage")                },         
                                                       { false  , Test_AppAlerts                     , _L("Test App Alerts")                      },  
                                                       { false  , Test_BluetoothEnum                 , _L("Test Bluetooth Enum")                  },                                          
@@ -3983,6 +3988,219 @@ bool DEVTESTS_CONSOLE::Test_CipherECDSAX25519(DEVTESTS_CONSOLE* tests)
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool DEVTESTS_CONSOLE::Test_CipherX25519MLKEM768(DEVTESTS_CONSOLE* tests)
+* @brief      Runs the X25519MLKEM768 hybrid key agreement test (RFC 10024)
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_CipherX25519MLKEM768(DEVTESTS_CONSOLE* tests)
+{
+  #if defined(CIPHER_ASYMMETRIC_X25519_ACTIVE) && defined(CIPHER_ASYMMETRIC_MLKEM768_ACTIVE)
+
+  if(!tests || !tests->console) return false;
+
+  CIPHERX25519MLKEM768 client;
+  CIPHERX25519MLKEM768 server;
+  XBUFFER              clientshare;
+  XBUFFER              servershare;
+  XBUFFER              serversecret;
+  XBUFFER              clientsecret;
+  bool                 serverinvalid = false;
+  bool                 clientinvalid = false;
+  bool                 status        = false;
+
+  tests->console->Printf(_L("[ X25519MLKEM768 hybrid (RFC 10024 group 0x%04X) ]\n"), DIOSTREAMTLS_MSG_CURVEID_X25519MLKEM768);
+
+  status = client.ClientKeyShare_Create(clientshare);
+  tests->console->Printf(_L(" %-42s : %s (%u bytes)\n"), _L("Client key_share"), status?_L("Ok."):_L("Error!"), clientshare.GetSize());
+  if(!status) return false;
+
+  status = (clientshare.GetSize() == CIPHERX25519MLKEM768_CLIENTSHARESIZE);
+  tests->console->Printf(_L(" %-42s : %s\n"), _L("Client share size 1216"), status?_L("Ok."):_L("Error!"));
+  if(!status) return false;
+
+  status = server.ServerKeyShare_Create(clientshare, servershare, serversecret, &serverinvalid) && !serverinvalid;
+  tests->console->Printf(_L(" %-42s : %s (%u / %u bytes)\n"), _L("Server share and secret"), status?_L("Ok."):_L("Error!"),
+                         servershare.GetSize(), serversecret.GetSize());
+  if(!status) return false;
+
+  status = client.ClientSharedSecret_Create(servershare, clientsecret, &clientinvalid) && !clientinvalid;
+  status = status && (clientsecret.GetSize() == serversecret.GetSize()) &&
+           !memcmp(clientsecret.Get(), serversecret.Get(), clientsecret.GetSize());
+  tests->console->Printf(_L(" %-42s : %s\n"), _L("Shared secrets match"), status?_L("Ok."):_L("Error!"));
+  tests->console->Printf(_L(" OpenSSL interop: see Scripts/openssl_x25519mlkem768_interop.md\n"));
+
+  return status;
+
+  #else
+
+  if(tests && tests->console)
+    {
+      tests->console->Printf(_L("X25519MLKEM768 not compiled in this build.\n"));
+    }
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_DIOStreamTLS_PQCConfig(DEVTESTS_CONSOLE* tests)
+* @brief      Validates TLS config hybrid group defaults and REQUIRE_HYBRID_PQC policy
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_DIOStreamTLS_PQCConfig(DEVTESTS_CONSOLE* tests)
+{
+  #ifdef DIO_STREAMTLS_ACTIVE
+
+  if(!tests || !tests->console) return false;
+
+  DIOSTREAMTLSCONFIG cfg;
+  bool               status = true;
+
+  tests->console->Printf(_L("[ TLS PQC key exchange policy ]\n"));
+
+  status = status && (cfg.GetKeyExchangePolicy() == DIOSTREAMTLS_KEYEXCHANGEPOLICY_PREFER_CONFIGURED);
+  tests->console->Printf(_L(" %-42s : %s\n"), _L("Default policy PREFER"), status?_L("Ok."):_L("Error!"));
+
+  status = status && cfg.SetKeyExchangePolicy(DIOSTREAMTLS_KEYEXCHANGEPOLICY_REQUIRE_HYBRID_PQC);
+  status = status && (cfg.GetKeyExchangePolicy() == DIOSTREAMTLS_KEYEXCHANGEPOLICY_REQUIRE_HYBRID_PQC);
+  tests->console->Printf(_L(" %-42s : %s\n"), _L("Set REQUIRE_HYBRID_PQC"), status?_L("Ok."):_L("Error!"));
+
+  #if defined(CIPHER_ASYMMETRIC_X25519_ACTIVE) && defined(CIPHER_ASYMMETRIC_MLKEM768_ACTIVE)
+  status = status && cfg.IsHybridPQCGroup(DIOSTREAMTLS_MSG_CURVEID_X25519MLKEM768);
+  status = status && !cfg.IsHybridPQCGroup(DIOSTREAMTLS_MSG_CURVEID_X25519);
+  tests->console->Printf(_L(" %-42s : %s\n"), _L("IsHybridPQCGroup(0x11EC)"), status?_L("Ok."):_L("Error!"));
+
+  if(cfg.GetSupportedGroups() && !cfg.GetSupportedGroups()->IsEmpty())
+    {
+      status = status && (cfg.GetSupportedGroups()->Get(0) == DIOSTREAMTLS_MSG_CURVEID_X25519MLKEM768);
+      tests->console->Printf(_L(" %-42s : %s\n"), _L("Default groups lead with hybrid"), status?_L("Ok."):_L("Error!"));
+    }
+
+  status = status && cfg.SetMinVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_3) &&
+           cfg.SetMaxVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_3) &&
+           cfg.Freeze();
+  tests->console->Printf(_L(" %-42s : %s\n"), _L("Freeze REQUIRE + TLS1.3"), status?_L("Ok."):_L("Error!"));
+
+  {
+    DIOSTREAMTLSCONFIG dual;
+    bool dualstatus = dual.SetMinVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_2) &&
+                      dual.SetMaxVersion(DIOSTREAMTLS_MSG_VERSION_TLS_1_3) &&
+                      dual.SetKeyExchangePolicy(DIOSTREAMTLS_KEYEXCHANGEPOLICY_REQUIRE_HYBRID_PQC);
+    dualstatus = dualstatus && !dual.Freeze();
+    status = status && dualstatus;
+    tests->console->Printf(_L(" %-42s : %s\n"), _L("Freeze REQUIRE + TLS1.2 window"), dualstatus?_L("Ok."):_L("Error!"));
+  }
+  #endif
+
+  return status;
+
+  #else
+
+  if(tests && tests->console)
+    {
+      tests->console->Printf(_L("DIO_STREAMTLS not compiled in this build.\n"));
+    }
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_DIOStreamTLS_PQCBench(DEVTESTS_CONSOLE* tests)
+* @brief      Compare classical X25519 vs hybrid X25519MLKEM768 handshake-establishment cost
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_DIOStreamTLS_PQCBench(DEVTESTS_CONSOLE* tests)
+{
+  #if defined(CIPHER_ASYMMETRIC_X25519_ACTIVE) && defined(CIPHER_ASYMMETRIC_MLKEM768_ACTIVE)
+
+  if(!tests || !tests->console) return false;
+
+  const int rounds = 20;
+  XQWORD    classicalms = 0;
+  XQWORD    hybridms    = 0;
+  bool      status      = true;
+
+  tests->console->Printf(_L("[ PQC bench: establishment cost, %d rounds ]\n"), rounds);
+
+  for(int c=0; c<rounds; c++)
+    {
+      CIPHERECDSAX25519 alice;
+      CIPHERECDSAX25519 bob;
+      XTIMER*           timer = GEN_XFACTORY.CreateTimer();
+
+      if(!timer) return false;
+      timer->Reset();
+      status = status && alice.GenerateRandomPrivateKey() && bob.GenerateRandomPrivateKey();
+      status = status && alice.CreatePublicKey() && bob.CreatePublicKey();
+      status = status && alice.CreateSharedKey(bob.GetKey(CIPHERECDSAX25519_TYPEKEY_PUBLIC));
+      status = status && bob.CreateSharedKey(alice.GetKey(CIPHERECDSAX25519_TYPEKEY_PUBLIC));
+      classicalms += timer->GetMeasureMilliSeconds();
+      GEN_XFACTORY.DeleteTimer(timer);
+    }
+
+  for(int c=0; c<rounds; c++)
+    {
+      CIPHERX25519MLKEM768 client;
+      CIPHERX25519MLKEM768 server;
+      XBUFFER              clientshare;
+      XBUFFER              servershare;
+      XBUFFER              serversecret;
+      XBUFFER              clientsecret;
+      bool                 invalid = false;
+      XTIMER*              timer = GEN_XFACTORY.CreateTimer();
+
+      if(!timer) return false;
+      timer->Reset();
+      status = status && client.ClientKeyShare_Create(clientshare);
+      status = status && server.ServerKeyShare_Create(clientshare, servershare, serversecret, &invalid) && !invalid;
+      status = status && client.ClientSharedSecret_Create(servershare, clientsecret, &invalid) && !invalid;
+      hybridms += timer->GetMeasureMilliSeconds();
+      GEN_XFACTORY.DeleteTimer(timer);
+    }
+
+  tests->console->Printf(_L(" %-42s : %llu ms total / %llu ms avg\n"), _L("X25519 establishment"), classicalms, classicalms/(XQWORD)rounds);
+  tests->console->Printf(_L(" %-42s : %llu ms total / %llu ms avg\n"), _L("X25519MLKEM768 establishment"), hybridms, hybridms/(XQWORD)rounds);
+  tests->console->Printf(_L(" Record-layer AES-GCM/ChaCha20 cost is unchanged after handshake.\n"));
+
+  return status;
+
+  #else
+
+  if(tests && tests->console)
+    {
+      tests->console->Printf(_L("PQC bench requires X25519+MLKEM768.\n"));
+    }
+
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool DEVTESTS_CONSOLE::Test_DIOStreamTCPIP(DEVTESTS_CONSOLE* tests)
 * @brief      Runs the diostream tcpip test.
 * @ingroup    TESTS
@@ -4447,6 +4665,30 @@ bool DEVTESTS_CONSOLE::Test_DIOStreamTLS(DEVTESTS_CONSOLE* tests)
   status = generatedsession.Ini(DIOSTREAMTLS_MSG_CIPHER_AES_128_GCM_SHA256, DIOSTREAMTLSKEYSCHEDULE_ROLE_CLIENT);
   status = status && generatedclient.Ini(&generatedsession);
   status = status && generatedconfig.ApplicationProtocol_Add(DIOSTREAMTLS_ALPN_TYPE_HTTP_1_1);
+  // Pin a classical AES/X25519 profile here: default Clean() prefers RFC 10024 hybrids and
+  // ML-DSA first (covered by Test_DIOStreamTLS_PQCConfig). This path still validates classical
+  // ClientHello construction and X25519 ServerHello shared-secret derivation.
+  status = status && generatedconfig.CipherSuites_Delete();
+  status = status && generatedconfig.CipherSuite_Add(DIOSTREAMTLS_MSG_CIPHER_AES_128_GCM_SHA256);
+  status = status && generatedconfig.CipherSuite_Add(DIOSTREAMTLS_MSG_CIPHER_AES_256_GCM_SHA384);
+  status = status && generatedconfig.SupportedGroups_Delete();
+  status = status && generatedconfig.SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_X25519);
+  status = status && generatedconfig.SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_SECP256R1);
+  status = status && generatedconfig.SupportedGroup_Add(DIOSTREAMTLS_MSG_CURVEID_SECP384R1);
+  status = status && generatedconfig.SignatureSchemes_Delete();
+  status = status && generatedconfig.SignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PSS_RSAE_SHA256);
+  status = status && generatedconfig.SignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PSS_RSAE_SHA384);
+  status = status && generatedconfig.SignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PSS_RSAE_SHA512);
+  status = status && generatedconfig.CertificateSignatureSchemes_Delete();
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PSS_RSAE_SHA256);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PSS_RSAE_SHA384);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PSS_RSAE_SHA512);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PKCS1_SHA256);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PKCS1_SHA384);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_RSA_PKCS1_SHA512);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_ECDSA_SECP256R1_SHA256);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_ECDSA_SECP384R1_SHA384);
+  status = status && generatedconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_ECDSA_SECP521R1_SHA512);
   status = status && generatedclient.Capabilities_Set(&generatedconfig);
   status = status && generatedclient.ClientHello_Create(_L("localhost"), generatedclienthello, generatedrecords);
   status = status && generatedsession.RecordInput_Add(generatedrecords);
@@ -5297,13 +5539,52 @@ bool DEVTESTS_CONSOLE::Test_DIOStreamTLS(DEVTESTS_CONSOLE* tests)
   tests->console->Printf(_L("\n[ TLS 1.3 application stream and close ]\n"));
 
   DIOSTREAMTLSCONFIG streamconfig;
+  XDWORD             expectedciphersuites = 2;
+  XDWORD             expectedgroups       = 4; // X25519 + P-256 + P-384 + P-521
+  XDWORD             expectedsignatures   = 9; // RSA-PSS (6) + ECDSA (3)
+  XDWORD             expectedcertsigs     = 12; // RSA-PSS (6) + PKCS1 (3) + ECDSA (3)
+
+  #ifdef CIPHER_SYMMETRIC_CHACHA20POLY1305_ACTIVE
+  expectedciphersuites++;
+  #endif
+  #if defined(CIPHER_ASYMMETRIC_X25519_ACTIVE) && defined(CIPHER_ASYMMETRIC_MLKEM768_ACTIVE)
+  expectedgroups++;
+  #endif
+  #ifdef CIPHER_ASYMMETRIC_MLKEM768_ACTIVE
+  expectedgroups++;
+  #endif
+  #ifdef CIPHER_ASYMMETRIC_MLKEM1024_ACTIVE
+  expectedgroups++;
+  #endif
+  #ifdef CIPHER_ASYMMETRIC_ED25519_ACTIVE
+  expectedsignatures++;
+  expectedcertsigs++;
+  #endif
+  #ifdef CIPHER_ASYMMETRIC_MLDSA44_ACTIVE
+  expectedsignatures++;
+  expectedcertsigs++;
+  #endif
+  #ifdef CIPHER_ASYMMETRIC_MLDSA65_ACTIVE
+  expectedsignatures++;
+  expectedcertsigs++;
+  #endif
+  #ifdef CIPHER_ASYMMETRIC_MLDSA87_ACTIVE
+  expectedsignatures++;
+  expectedcertsigs++;
+  #endif
 
   status = streamconfig.IsTLS();
   status = status && (streamconfig.GetCipherSuite() == DIOSTREAMTLS_MSG_CIPHER_AES_128_GCM_SHA256);
-  status = status && (streamconfig.GetCipherSuites()->GetSize() == 2);
-  status = status && (streamconfig.GetSupportedGroups()->GetSize() == 3);
-  status = status && (streamconfig.GetSignatureSchemes()->GetSize() == 3);
-  status = status && (streamconfig.GetCertificateSignatureSchemes()->GetSize() == 9);
+  status = status && (streamconfig.GetCipherSuites()->GetSize() == expectedciphersuites);
+  status = status && (streamconfig.GetSupportedGroups()->GetSize() == expectedgroups);
+  #if defined(CIPHER_ASYMMETRIC_X25519_ACTIVE) && defined(CIPHER_ASYMMETRIC_MLKEM768_ACTIVE)
+  status = status && (streamconfig.GetSupportedGroups()->Get(0) == DIOSTREAMTLS_MSG_CURVEID_X25519MLKEM768);
+  #endif
+  status = status && (streamconfig.GetSignatureSchemes()->GetSize() == expectedsignatures);
+  status = status && (streamconfig.GetCertificateSignatureSchemes()->GetSize() == expectedcertsigs);
+  #ifdef CIPHER_ASYMMETRIC_MLDSA65_ACTIVE
+  status = status && (streamconfig.GetSignatureSchemes()->Get(0) == DIOSTREAMTLS_MSG_SIGNATURESCHEME_MLDSA65);
+  #endif
   status = status && streamconfig.GetApplicationProtocols()->IsEmpty();
   status = status && streamconfig.TrustedRoot_Add((*trustedroots.Get(0)));
   status = status && (streamconfig.GetTrustedRoots()->GetSize() == 1);
@@ -5318,17 +5599,16 @@ bool DEVTESTS_CONSOLE::Test_DIOStreamTLS(DEVTESTS_CONSOLE* tests)
   if(!status) return false;
 
   DIOSTREAMTLSCONFIG ECDSAconfig;
+  XDWORD             ecdsasignaturesize = ECDSAconfig.GetSignatureSchemes()->GetSize();
+  XDWORD             ecdsacertsize      = ECDSAconfig.GetCertificateSignatureSchemes()->GetSize();
 
-  // ECDSA P-256/P-384/P-521 are now part of CertificateSignatureSchemes by default (see "TLS configuration is
-  // secure by default" above: 9 schemes, 3 of them ECDSA), so re-adding P-256 there must be rejected as a
-  // duplicate rather than growing the list. For the handshake-signing SignatureSchemes list (CertificateVerify),
-  // the defaults remain RSA-PSS only, so P-256 is still an explicit opt-in there.
-  status = ECDSAconfig.SignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_ECDSA_SECP256R1_SHA256);
+  // ECDSA P-256 is already in both default lists; re-adding must be rejected as a duplicate.
+  status = !ECDSAconfig.SignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_ECDSA_SECP256R1_SHA256);
   status = status && !ECDSAconfig.CertificateSignatureScheme_Add(DIOSTREAMTLS_MSG_SIGNATURESCHEME_ECDSA_SECP256R1_SHA256);
-  status = status && (ECDSAconfig.GetSignatureSchemes()->GetSize() == 4);
-  status = status && (ECDSAconfig.GetCertificateSignatureSchemes()->GetSize() == 9);
+  status = status && (ECDSAconfig.GetSignatureSchemes()->GetSize() == ecdsasignaturesize);
+  status = status && (ECDSAconfig.GetCertificateSignatureSchemes()->GetSize() == ecdsacertsize);
 
-  tests->console->Printf(_L(" %-42s : %s\n"), _L("ECDSA P-256 remains an explicit option"), status?_L("Ok."):_L("Error!"));
+  tests->console->Printf(_L(" %-42s : %s\n"), _L("ECDSA P-256 is already in the default profile"), status?_L("Ok."):_L("Error!"));
   if(!status) return false;
 
   // -----------------------------------------------------------------------------------------------

@@ -39,6 +39,8 @@
 #endif
 
 #include "CipherSecP256r1MLKEM768.h"
+#include "CipherECDSA.h"
+#include "CipherMLKEM768.h"
 #include "XBuffer.h"
 
 #include <string.h>
@@ -111,6 +113,27 @@ TEST(UNITTESTS_CIPHERSECP256R1MLKEM768_CLASSNAME, ClientSharedSecretRejectsGarba
   bool invalid = false;
   client.ClientSharedSecret_Create(garbage, clientsecret, &invalid);
   EXPECT_TRUE(invalid);
+}
+
+
+TEST(UNITTESTS_CIPHERSECP256R1MLKEM768_CLASSNAME, RFC10024_ClientShareOrderIsECDHThenMLKEM)
+{
+  CIPHERSECP256R1MLKEM768 client;
+  XBUFFER clientshare;
+  ASSERT_TRUE(client.ClientKeyShare_Create(clientshare));
+  ASSERT_EQ(clientshare.GetSize(), (XDWORD)CIPHERSECP256R1MLKEM768_CLIENTSHARESIZE);
+  EXPECT_EQ(CIPHERECDSA_P256_PUBLICKEY_SIZE + CIPHERMLKEM768_PUBLICKEYSIZE, (int)CIPHERSECP256R1MLKEM768_CLIENTSHARESIZE);
+
+  XBUFFER ecdhpublic;
+  XBUFFER mlkempublic;
+  ASSERT_TRUE(ecdhpublic.Add(clientshare.Get(), CIPHERECDSA_P256_PUBLICKEY_SIZE));
+  ASSERT_TRUE(mlkempublic.Add(clientshare.Get() + CIPHERECDSA_P256_PUBLICKEY_SIZE, CIPHERMLKEM768_PUBLICKEYSIZE));
+
+  CIPHERECDSA ecdsa(CIPHERTYPE_ECDSA_SECP256R1);
+  EXPECT_TRUE(ecdsa.PublicKey_Check(ecdhpublic));
+
+  CIPHERMLKEM768 mlkem;
+  EXPECT_TRUE(mlkem.PublicKey_Check(mlkempublic));
 }
 
 

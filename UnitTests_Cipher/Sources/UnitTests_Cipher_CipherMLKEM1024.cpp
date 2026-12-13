@@ -39,9 +39,13 @@
 #endif
 
 #include "CipherMLKEM1024.h"
+#include "CipherMLKEM1024Core.h"
+#include "UnitTests_Cipher_MLKEM_KATHelper.h"
 #include "XBuffer.h"
 
 #include <string.h>
+
+#include "_mlkem_ref_kat_hex.inc"
 
 
 /*---- PRECOMPILATION INCLUDES ---------------------------------------------------------------------------------------*/
@@ -145,6 +149,46 @@ TEST(UNITTESTS_CIPHERMLKEM1024_CLASSNAME, DecapsulateWithWrongPrivateKeyProduces
                         (memcmp(sharedsecretsender.Get(), sharedsecretwrong.Get(), sharedsecretsender.GetSize()) == 0);
       EXPECT_FALSE(identical);
     }
+}
+
+
+TEST(UNITTESTS_CIPHERMLKEM1024_CLASSNAME, FIPS203_KnownAnswer_KeyGenEncapsDecaps)
+{
+  XBUFFER d;
+  XBUFFER z;
+  XBUFFER expectedpk;
+  XBUFFER expectedsk;
+  XBUFFER m;
+  XBUFFER expectedct;
+  XBUFFER expectedss;
+
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM1024_D, d));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM1024_Z, z));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM1024_PK, expectedpk));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM1024_SK, expectedsk));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM1024_M, m));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM1024_CT, expectedct));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM1024_SS, expectedss));
+
+  ASSERT_EQ(expectedpk.GetSize(), (XDWORD)CIPHERMLKEM1024_PUBLICKEYSIZE);
+  ASSERT_EQ(expectedsk.GetSize(), (XDWORD)CIPHERMLKEM1024_PRIVATEKEYSIZE);
+  ASSERT_EQ(expectedct.GetSize(), (XDWORD)CIPHERMLKEM1024_CIPHERTEXTSIZE);
+
+  XBYTE pk[CIPHERMLKEM1024_PUBLICKEYSIZE];
+  XBYTE sk[CIPHERMLKEM1024_PRIVATEKEYSIZE];
+  ASSERT_TRUE(CIPHERMLKEM1024CORE::KeyPair(d.Get(), z.Get(), pk, sk));
+  EXPECT_EQ(0, memcmp(pk, expectedpk.Get(), CIPHERMLKEM1024_PUBLICKEYSIZE));
+  EXPECT_EQ(0, memcmp(sk, expectedsk.Get(), CIPHERMLKEM1024_PRIVATEKEYSIZE));
+
+  XBYTE ct[CIPHERMLKEM1024_CIPHERTEXTSIZE];
+  XBYTE ss[CIPHERMLKEM1024_SHAREDSECRETSIZE];
+  ASSERT_TRUE(CIPHERMLKEM1024CORE::Encapsulate(m.Get(), pk, ct, ss));
+  EXPECT_EQ(0, memcmp(ct, expectedct.Get(), CIPHERMLKEM1024_CIPHERTEXTSIZE));
+  EXPECT_EQ(0, memcmp(ss, expectedss.Get(), CIPHERMLKEM1024_SHAREDSECRETSIZE));
+
+  XBYTE ss2[CIPHERMLKEM1024_SHAREDSECRETSIZE];
+  ASSERT_TRUE(CIPHERMLKEM1024CORE::Decapsulate(sk, ct, ss2));
+  EXPECT_EQ(0, memcmp(ss2, expectedss.Get(), CIPHERMLKEM1024_SHAREDSECRETSIZE));
 }
 
 

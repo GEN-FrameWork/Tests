@@ -67,6 +67,10 @@ option(CIPHER_ASYMMETRIC_X25519_FEATURE                         "Cipher Asymmetr
 option(CIPHER_ASYMMETRIC_ED25519_FEATURE                        "Cipher Asymmetric Ed25519"                               ON )
 option(CIPHER_ASYMMETRIC_MLKEM768_FEATURE                       "Cipher Asymmetric ML-KEM-768"                            ON )
 option(CIPHER_ASYMMETRIC_MLKEM1024_FEATURE                      "Cipher Asymmetric ML-KEM-1024"                           ON )
+option(CIPHER_ASYMMETRIC_MLDSA44_FEATURE                        "Cipher Asymmetric ML-DSA-44"                             ON )
+option(CIPHER_ASYMMETRIC_MLDSA65_FEATURE                        "Cipher Asymmetric ML-DSA-65"                             ON )
+option(CIPHER_ASYMMETRIC_MLDSA87_FEATURE                        "Cipher Asymmetric ML-DSA-87"                             ON )
+option(CIPHER_ASYMMETRIC_SLHDSA_FEATURE                         "Cipher Asymmetric SLH-DSA-SHA2-128s"                     ON )
 
 
 option(GOOGLETEST_FEATURE                                       "Google Test functionality"                               ON )
@@ -122,6 +126,11 @@ list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cip
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherX25519MLKEM768.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherSecP256r1MLKEM768.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherSecP384r1MLKEM1024.cpp")
+
+list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherMLDSA65.cpp")
+list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherMLDSA44.cpp")
+list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherMLDSA87.cpp")
+list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherSLHDSA_SHA2_128s.cpp")
 
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherPEMCodec.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Cipher_CipherCredentialsLoader.cpp")

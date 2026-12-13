@@ -74,6 +74,10 @@ option(HASH_SHA2_FEATURE                                        "Hash SHA2"     
 option(HASH_HMAC_FEATURE                                        "Hash HMAC"                                               ON )
 option(CIPHER_SYMMETRIC_DES_FEATURE                             "Cipher Symmetric DES/3DES"                               ON )
 option(CIPHER_ASYMMETRIC_RSA_FEATURE                            "Cipher Asymmetric RSA"                                   ON )
+option(CIPHER_ASYMMETRIC_ED25519_FEATURE                        "Cipher Asymmetric Ed25519"                               ON )
+option(CIPHER_ASYMMETRIC_MLKEM768_FEATURE                       "Cipher Asymmetric ML-KEM-768"                            ON )
+option(CIPHER_ASYMMETRIC_MLKEM1024_FEATURE                      "Cipher Asymmetric ML-KEM-1024"                           ON )
+option(CIPHER_ASYMMETRIC_X25519_FEATURE                         "Cipher Asymmetric ECDSA/X25519"                          ON )
 
 option(INP_FEATURE                                              "Input"                                                   ON )
 

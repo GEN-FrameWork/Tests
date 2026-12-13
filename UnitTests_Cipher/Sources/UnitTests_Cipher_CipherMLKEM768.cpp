@@ -39,9 +39,13 @@
 #endif
 
 #include "CipherMLKEM768.h"
+#include "CipherMLKEM768Core.h"
+#include "UnitTests_Cipher_MLKEM_KATHelper.h"
 #include "XBuffer.h"
 
 #include <string.h>
+
+#include "_mlkem_ref_kat_hex.inc"
 
 
 /*---- PRECOMPILATION INCLUDES ---------------------------------------------------------------------------------------*/
@@ -145,6 +149,71 @@ TEST(UNITTESTS_CIPHERMLKEM768_CLASSNAME, DecapsulateWithWrongPrivateKeyProducesD
                         (memcmp(sharedsecretsender.Get(), sharedsecretwrong.Get(), sharedsecretsender.GetSize()) == 0);
       EXPECT_FALSE(identical);
     }
+}
+
+
+TEST(UNITTESTS_CIPHERMLKEM768_CLASSNAME, FIPS203_KnownAnswer_KeyGenEncapsDecaps)
+{
+  // Reference FIPS 203 vectors (pq-crystals/kyber standard ML-KEM build oracle).
+  XBUFFER d;
+  XBUFFER z;
+  XBUFFER expectedpk;
+  XBUFFER expectedsk;
+  XBUFFER m;
+  XBUFFER expectedct;
+  XBUFFER expectedss;
+
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM768_D, d));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM768_Z, z));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM768_PK, expectedpk));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM768_SK, expectedsk));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM768_M, m));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM768_CT, expectedct));
+  ASSERT_TRUE(UNITTESTS_CIPHER_MLKEM_HexToBuffer(MLKEM768_SS, expectedss));
+
+  ASSERT_EQ(d.GetSize(), (XDWORD)32);
+  ASSERT_EQ(z.GetSize(), (XDWORD)32);
+  ASSERT_EQ(expectedpk.GetSize(), (XDWORD)CIPHERMLKEM768_PUBLICKEYSIZE);
+  ASSERT_EQ(expectedsk.GetSize(), (XDWORD)CIPHERMLKEM768_PRIVATEKEYSIZE);
+  ASSERT_EQ(m.GetSize(), (XDWORD)32);
+  ASSERT_EQ(expectedct.GetSize(), (XDWORD)CIPHERMLKEM768_CIPHERTEXTSIZE);
+  ASSERT_EQ(expectedss.GetSize(), (XDWORD)CIPHERMLKEM768_SHAREDSECRETSIZE);
+
+  XBYTE pk[CIPHERMLKEM768_PUBLICKEYSIZE];
+  XBYTE sk[CIPHERMLKEM768_PRIVATEKEYSIZE];
+  ASSERT_TRUE(CIPHERMLKEM768CORE::KeyPair(d.Get(), z.Get(), pk, sk));
+  EXPECT_EQ(0, memcmp(pk, expectedpk.Get(), CIPHERMLKEM768_PUBLICKEYSIZE));
+  EXPECT_EQ(0, memcmp(sk, expectedsk.Get(), CIPHERMLKEM768_PRIVATEKEYSIZE));
+
+  XBYTE ct[CIPHERMLKEM768_CIPHERTEXTSIZE];
+  XBYTE ss[CIPHERMLKEM768_SHAREDSECRETSIZE];
+  ASSERT_TRUE(CIPHERMLKEM768CORE::Encapsulate(m.Get(), pk, ct, ss));
+  EXPECT_EQ(0, memcmp(ct, expectedct.Get(), CIPHERMLKEM768_CIPHERTEXTSIZE));
+  EXPECT_EQ(0, memcmp(ss, expectedss.Get(), CIPHERMLKEM768_SHAREDSECRETSIZE));
+
+  XBYTE ss2[CIPHERMLKEM768_SHAREDSECRETSIZE];
+  ASSERT_TRUE(CIPHERMLKEM768CORE::Decapsulate(sk, ct, ss2));
+  EXPECT_EQ(0, memcmp(ss2, expectedss.Get(), CIPHERMLKEM768_SHAREDSECRETSIZE));
+}
+
+
+TEST(UNITTESTS_CIPHERMLKEM768_CLASSNAME, DecapsulateRejectsPrivateKeyWithTamperedEmbeddedHash)
+{
+  // FIPS 203 §7.3: dk = (dkPKE || ek || H(ek) || z). A corrupted H(ek) must fail closed.
+  uint8_t d[32];
+  uint8_t z[32];
+  uint8_t pk[CIPHERMLKEM768_PUBLICKEYSIZE];
+  uint8_t sk[CIPHERMLKEM768_PRIVATEKEYSIZE];
+  uint8_t ct[CIPHERMLKEM768_CIPHERTEXTSIZE];
+  uint8_t ss[CIPHERMLKEM768_SHAREDSECRETSIZE];
+  uint8_t ssout[CIPHERMLKEM768_SHAREDSECRETSIZE];
+
+  for(int c=0; c<32; c++) { d[c] = (uint8_t)c; z[c] = (uint8_t)(255 - c); }
+  ASSERT_TRUE(CIPHERMLKEM768CORE::KeyPair(d, z, pk, sk));
+  ASSERT_TRUE(CIPHERMLKEM768CORE::Encapsulate(d, pk, ct, ss));
+
+  sk[1152 + 1184] ^= 0x01; // flip one bit of the embedded H(ek)
+  EXPECT_FALSE(CIPHERMLKEM768CORE::Decapsulate(sk, ct, ssout));
 }
 
 

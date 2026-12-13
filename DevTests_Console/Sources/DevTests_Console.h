@@ -203,8 +203,11 @@ class DEVTESTS_CONSOLE : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACH
     static bool                     Test_CipherFileKeys                 (DEVTESTS_CONSOLE* tests);
     static bool							        Test_CipherRSA				   	          (DEVTESTS_CONSOLE* tests);
     static bool                     Test_CipherECDSAX25519              (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_CipherX25519MLKEM768           (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DIOStreamTCPIP                 (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DIOStreamTLS                   (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_DIOStreamTLS_PQCConfig         (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_DIOStreamTLS_PQCBench          (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DIOStreamTLS_KeySchedule       (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DIOStreamTLS_Record            (DEVTESTS_CONSOLE* tests);
     static bool                     Test_SystemCPUUsage                 (DEVTESTS_CONSOLE* tests);

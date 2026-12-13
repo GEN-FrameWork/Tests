@@ -71,6 +71,13 @@ option(CIPHER_ASYMMETRIC_FEATURE                                "Cipher Asymetri
 option(CIPHER_ASYMMETRIC_FILEKEY_GFK                            "Cipher Asymetric File Key (.Gen Key File)"               ON ) 
 option(CIPHER_ASYMMETRIC_FILEKEY_PEM                            "Cipher Asymetric File Key (.PEM)"                        ON ) 
 option(CIPHER_ASYMMETRIC_RSA_FEATURE                            "Cipher Asymetric RSA"                                    ON ) 
+option(CIPHER_ASYMMETRIC_ED25519_FEATURE                        "Cipher Asimetric Ed25519"                                ON )
+option(CIPHER_ASYMMETRIC_MLKEM768_FEATURE                       "Cipher Asimetric ML-KEM-768"                             ON )
+option(CIPHER_ASYMMETRIC_MLKEM1024_FEATURE                      "Cipher Asimetric ML-KEM-1024"                            ON )
+option(CIPHER_ASYMMETRIC_MLDSA44_FEATURE                        "Cipher Asimetric ML-DSA-44"                              ON )
+option(CIPHER_ASYMMETRIC_MLDSA65_FEATURE                        "Cipher Asimetric ML-DSA-65"                              ON )
+option(CIPHER_ASYMMETRIC_MLDSA87_FEATURE                        "Cipher Asimetric ML-DSA-87"                              ON )
+option(CIPHER_ASYMMETRIC_SLHDSA_FEATURE                         "Cipher Asimetric SLH-DSA-SHA2-128s"                      ON )
 option(CIPHER_ASYMMETRIC_X25519_FEATURE                         "Cipher Asimetric ECDSA X25519"                           ON ) 
 
         

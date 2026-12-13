@@ -39,6 +39,8 @@
 #endif
 
 #include "CipherSecP384r1MLKEM1024.h"
+#include "CipherECDSA.h"
+#include "CipherMLKEM1024.h"
 #include "XBuffer.h"
 
 #include <string.h>
@@ -111,6 +113,16 @@ TEST(UNITTESTS_CIPHERSECP384R1MLKEM1024_CLASSNAME, ClientSharedSecretRejectsGarb
   bool invalid = false;
   client.ClientSharedSecret_Create(garbage, clientsecret, &invalid);
   EXPECT_TRUE(invalid);
+}
+
+
+TEST(UNITTESTS_CIPHERSECP384R1MLKEM1024_CLASSNAME, RFC10024_ClientShareOrderIsECDHThenMLKEM)
+{
+  CIPHERSECP384R1MLKEM1024 client;
+  XBUFFER clientshare;
+  ASSERT_TRUE(client.ClientKeyShare_Create(clientshare));
+  ASSERT_EQ(clientshare.GetSize(), (XDWORD)CIPHERSECP384R1MLKEM1024_CLIENTSHARESIZE);
+  EXPECT_EQ(CIPHERECDSA_P384_PUBLICKEY_SIZE + CIPHERMLKEM1024_PUBLICKEYSIZE, (int)CIPHERSECP384R1MLKEM1024_CLIENTSHARESIZE);
 }
 
 
