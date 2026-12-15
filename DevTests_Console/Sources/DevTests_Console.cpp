@@ -199,6 +199,7 @@
 #include "DIOCoreProtocol_CFG.h"
 #include "DIOCoreProtocol_Header.h"
 #include "DIOCoreProtocol.h"
+#include "DIOCoreProtocol_Serialization.h"
 #include "DIOCoreProtocol_ConnectionsManager.h"
 
 #ifdef SND_ACTIVE
@@ -808,10 +809,11 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_SystemHostFile                , _L("Test System Host File")                },
                                                       { false  , Test_SystemBatteryLevel            , _L("Test System Battery Level")            },
                                                       { false  , Test_LedNeoPixelWS2812B            , _L("Test Led NeoPixel WS2812B")            },
-                                                      { true   , Test_DIOCamera                     , _L("Test DIO Camera record MP4 15s")       },
+                                                      { false  , Test_DIOCamera                     , _L("Test DIO Camera record MP4 15s")       },
                                                       { false  , Test_DIOPCap                       , _L("Test DIO PCap")                        },
                                                       { false  , Test_XLicense                      , _L("Test XLicense")                        },
                                                       { false  , Test_XSerializable                 , _L("Test XSerializable")                   },
+                                                      { true   , Test_DIOCoreProtocol               , _L("Test DIO Core Protocol")               },
                                                       { false  , Test_InputSimulate                 , _L("Test Input Simulate")                  },
                                                       { false  , Test_Scheduler                     , _L("Test Scheduler")                       },
                                                       { false  , Test_DynDNS                        , _L("Test DynDNS")                          }, 
@@ -8410,8 +8412,8 @@ bool DEVTESTS_CONSOLE::Test_XLicense(DEVTESTS_CONSOLE* tests)
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
-* @brief      Runs the xserializable test.
+* @fn         bool DEVTESTS_CONSOLE::Test_DIOCoreProtocol(DEVTESTS_CONSOLE* tests)
+* @brief      Loopback command and update-class round trip for JSON and MsgPack.
 * @ingroup    TESTS
 *
 * @param[in]  tests : test application instance used by the test.
@@ -8419,6 +8421,171 @@ bool DEVTESTS_CONSOLE::Test_XLicense(DEVTESTS_CONSOLE* tests)
 * @return     bool : true if it is successful.
 *
 * --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_DIOCoreProtocol(DEVTESTS_CONSOLE* tests)
+{
+  #ifdef DIO_COREPROTOCOL_ACTIVE
+  TESTSERIALIZABLE origin;
+  bool             status = true;
+
+  if(!tests)
+    {
+      return false;
+    }
+
+  origin.SetValue1(42);
+  origin.GetString1()->Set(NL("coreprotocol"));
+
+  #ifdef XSERIALIZABLE_JSON_ACTIVE
+  {
+    DIOCOREPROTOCOL_HEADER header;
+    DIOCOREPROTOCOL_HEADER decoded;
+    TESTSERIALIZABLE       restored;
+    XBUFFER                content;
+    XBUFFER                encodedheader;
+    XBUFFER                frame;
+    XBUFFER                headerbytes;
+    XBUFFER                body;
+    XDWORD                 consumed = 0;
+
+    status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &origin, content);
+    if(status)
+      {
+        status = header.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON);
+      }
+
+    if(status)
+      {
+        header.SetMessageType(DIOCOREPROTOCOL_HEADER_MESSAGETYPE_REQUEST);
+        header.SetOperation(DIOCOREPROTOCOL_HEADER_OPERATION_UPDATECLASS);
+        header.GetOperationParam()->Set(NL("test"));
+        header.SetContentSize(content.GetSize());
+        status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &header, encodedheader);
+      }
+
+    if(status)
+      {
+        status = frame.Add(encodedheader) && frame.Add(content);
+      }
+
+    if(status)
+      {
+        status = DIOCOREPROTOCOL_SERIALIZATION::TryConsumeOneHeaderRoot(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, frame, headerbytes, consumed);
+      }
+
+    if(status)
+      {
+        status = decoded.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON);
+      }
+
+    if(status)
+      {
+        status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &decoded, headerbytes);
+      }
+
+    if(status)
+      {
+        status = (decoded.GetContentSize() == content.GetSize());
+      }
+
+    if(status)
+      {
+        status = body.Add(frame.Get() + consumed, decoded.GetContentSize());
+      }
+
+    if(status)
+      {
+        status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &restored, body);
+      }
+
+    if(status)
+      {
+        status = (restored.GetValue1() == origin.GetValue1()) && (restored.GetString1()->Compare(origin.GetString1()->Get()) == 0);
+      }
+  }
+  #endif
+
+  #ifdef XSERIALIZABLE_MSGPACK_ACTIVE
+  if(status)
+    {
+      DIOCOREPROTOCOL_HEADER header;
+      DIOCOREPROTOCOL_HEADER decoded;
+      TESTSERIALIZABLE       restored;
+      XBUFFER                content;
+      XBUFFER                encodedheader;
+      XBUFFER                frame;
+      XBUFFER                headerbytes;
+      XBUFFER                body;
+      XDWORD                 consumed = 0;
+
+      status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &origin, content);
+      if(status)
+        {
+          status = header.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK);
+        }
+
+      if(status)
+        {
+          header.SetMessageType(DIOCOREPROTOCOL_HEADER_MESSAGETYPE_REQUEST);
+          header.SetOperation(DIOCOREPROTOCOL_HEADER_OPERATION_COMMAND);
+          header.GetOperationParam()->Set(NL("test"));
+          header.SetContentSize(content.GetSize());
+          status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &header, encodedheader);
+        }
+
+      if(status)
+        {
+          status = frame.Add(encodedheader) && frame.Add(content);
+        }
+
+      if(status)
+        {
+          status = DIOCOREPROTOCOL_SERIALIZATION::TryConsumeOneHeaderRoot(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, frame, headerbytes, consumed);
+        }
+
+      if(status)
+        {
+          status = decoded.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK);
+        }
+
+      if(status)
+        {
+          status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &decoded, headerbytes);
+        }
+
+      if(status)
+        {
+          status = (decoded.GetContentSize() == content.GetSize());
+        }
+
+      if(status)
+        {
+          status = body.Add(frame.Get() + consumed, decoded.GetContentSize());
+        }
+
+      if(status)
+        {
+          status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &restored, body);
+        }
+
+      if(status)
+        {
+          status = (restored.GetValue1() == origin.GetValue1()) && (restored.GetString1()->Compare(origin.GetString1()->Get()) == 0);
+        }
+    }
+  #endif
+
+  if(status)
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("CoreProtocol JSON/MsgPack loopback ok"));
+    }
+
+  return status;
+  #else
+  return true;
+  #endif
+}
+
+
 bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
 {
   if(!tests->console) return false;
@@ -8523,6 +8690,114 @@ bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
       }
 
     XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[XSerializable Binary] round-trip OK (%d bytes)"), buffer.GetSize());
+  }
+  #endif
+
+  #ifdef XSERIALIZABLE_MSGPACK_ACTIVE
+  // MessagePack serialization (same Serialize()/Deserialize() as JSON/Binary)
+  {
+    TESTSERIALIZABLE testserializable_msgpack;
+    XBUFFER          msgpackbuffer;
+
+    serializationmethod = XSERIALIZABLE::CreateInstanceMsgPack(msgpackbuffer);
+    if(!serializationmethod)
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(!testserializable.DoSerialize(serializationmethod))
+      {
+        GEN_DELETE serializationmethod;
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    GEN_DELETE serializationmethod;
+
+    serializationmethod = XSERIALIZABLE::CreateInstanceMsgPack(msgpackbuffer);
+    if(!serializationmethod)
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(!testserializable_msgpack.DoDeserialize(serializationmethod))
+      {
+        GEN_DELETE serializationmethod;
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    GEN_DELETE serializationmethod;
+
+    if(testserializable_msgpack.GetValue1() != testserializable.GetValue1())
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(testserializable_msgpack.GetString1()->Compare(testserializable.GetString1()->Get()))
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[XSerializable MsgPack] round-trip OK (%d bytes)"), msgpackbuffer.GetSize());
+  }
+  #endif
+
+  #ifdef XSERIALIZABLE_XML_ACTIVE
+  // XML serialization (same Serialize()/Deserialize() as JSON/Binary/MsgPack)
+  {
+    TESTSERIALIZABLE testserializable_xml;
+    XFILEXML         fileXML;
+
+    serializationmethod = XSERIALIZABLE::CreateInstance(fileXML);
+    if(!serializationmethod)
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(!testserializable.DoSerialize(serializationmethod))
+      {
+        GEN_DELETE serializationmethod;
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    GEN_DELETE serializationmethod;
+
+    serializationmethod = XSERIALIZABLE::CreateInstance(fileXML);
+    if(!serializationmethod)
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(!testserializable_xml.DoDeserialize(serializationmethod))
+      {
+        GEN_DELETE serializationmethod;
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    GEN_DELETE serializationmethod;
+
+    if(testserializable_xml.GetValue1() != testserializable.GetValue1())
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    if(testserializable_xml.GetString1()->Compare(testserializable.GetString1()->Get()))
+      {
+        GEN_XFACTORY.DeleteRand(xrand);
+        return false;
+      }
+
+    XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("[XSerializable XML] round-trip OK"));
   }
   #endif
 

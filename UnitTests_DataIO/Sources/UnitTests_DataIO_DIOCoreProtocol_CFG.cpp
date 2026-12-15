@@ -39,6 +39,7 @@
 #endif
 
 #include "DIOCoreProtocol_CFG.h"
+#include "DIOCoreProtocol_Serialization.h"
 
 
 /*---- PRECOMPILATION INCLUDES ---------------------------------------------------------------------------------------*/
@@ -91,6 +92,30 @@ TEST(DIOCOREPROTOCOL_CFG, DefaultsAndSetters)
   EXPECT_TRUE(cfg.BusMode_IsActive());
   EXPECT_EQ(cfg.BusMode_GetTimeOutBusFree(), (XDWORD)40);
   EXPECT_EQ(cfg.BusMode_GetTimeOutSendData(), (XDWORD)200);
+}
+
+
+TEST(DIOCOREPROTOCOL_CFG, SerializationFormatRoundTrip)
+{
+  DIOCOREPROTOCOL_CFG cfg;
+  XSTRING             name;
+  DIOCOREPROTOCOL_SERIALIZATIONFORMAT parsed = DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON;
+
+  EXPECT_EQ(cfg.GetSerializationFormat(), DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON);
+
+  cfg.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_BINARY);
+  EXPECT_EQ(cfg.GetSerializationFormat(), DIOCOREPROTOCOL_SERIALIZATIONFORMAT_BINARY);
+
+  EXPECT_TRUE(DIOCOREPROTOCOL_SERIALIZATION::FormatToString(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, name));
+  EXPECT_TRUE(DIOCOREPROTOCOL_SERIALIZATION::FormatFromString(name, parsed));
+  EXPECT_EQ(parsed, DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK);
+
+  name = NL("xml");
+  EXPECT_TRUE(DIOCOREPROTOCOL_SERIALIZATION::FormatFromString(name, parsed));
+  EXPECT_EQ(parsed, DIOCOREPROTOCOL_SERIALIZATIONFORMAT_XML);
+
+  cfg.SetSerializationFormat(parsed);
+  EXPECT_EQ(cfg.GetSerializationFormat(), DIOCOREPROTOCOL_SERIALIZATIONFORMAT_XML);
 }
 
 

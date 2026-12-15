@@ -237,6 +237,7 @@ class DEVTESTS_CONSOLE : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACH
     static bool                     Test_DIOPCap                        (DEVTESTS_CONSOLE* tests);
     static bool                     Test_XLicense                       (DEVTESTS_CONSOLE* tests);
     static bool                     Test_XSerializable                  (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_DIOCoreProtocol                (DEVTESTS_CONSOLE* tests);
     static bool                     Test_InputSimulate                  (DEVTESTS_CONSOLE* tests);
     static bool                     Test_Scheduler                      (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DynDNS                         (DEVTESTS_CONSOLE* tests);

@@ -39,7 +39,9 @@ option(XPROCESSMANAGER_FEATURE                                  "Process Manager
 option(XLICENSE_FEATURE                                         "License functions"                                       ON )
     
 option(XSERIALIZABLE_BINARY_FEATURE                             "Serializable Binary"                                     ON )
+option(XSERIALIZABLE_MSGPACK_FEATURE                            "Serializable MessagePack"                                ON )
 option(XSERIALIZABLE_JSON_FEATURE                               "Serializable JSON"                                       ON )
+option(XSERIALIZABLE_XML_FEATURE                                "Serializable XML"                                        ON )
 option(XASN1_FEATURE                                            "ANS.1 / XBER support"                                    ON )
     
 option(XFILE_HEX_FEATURE                                        "XFile HEX format"                                        ON )  
@@ -256,4 +258,8 @@ endif()
 # End Proyect 
 
 include("${GEN_DIRECTORY}/Common/CMake/GEN_End.cmake")
+
+if(MSVC)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE "/ENTRY:wmainCRTStartup")
+endif()
 

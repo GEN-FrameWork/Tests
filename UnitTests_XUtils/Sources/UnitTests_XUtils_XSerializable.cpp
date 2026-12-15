@@ -385,5 +385,63 @@ TEST(UNITTESTS_XSERIALIZABLE_CLASSNAME, BinaryRoundTripPreservesPrimitiveAndNest
 #endif
 
 
+#ifdef XSERIALIZABLE_MSGPACK_ACTIVE
+TEST(UNITTESTS_XSERIALIZABLE_CLASSNAME, MsgPackRoundTripPreservesPrimitiveAndNestedFields)
+{
+  XBUFFER               buffer;
+  XSERIALIZATIONMETHOD* writer = XSERIALIZABLE::CreateInstanceMsgPack(buffer);
+  ASSERT_TRUE(writer != NULL);
+
+  TESTSERIALIZABLEWIDGET source;
+  source.SetCounter(42);
+  source.SetLabel(_L("hello"));
+  source.GetNested().SetInnerValue(7);
+
+  EXPECT_TRUE(source.DoSerialize(writer));
+  GEN_DELETE writer;
+
+  XSERIALIZATIONMETHOD* reader = XSERIALIZABLE::CreateInstanceMsgPack(buffer);
+  ASSERT_TRUE(reader != NULL);
+
+  TESTSERIALIZABLEWIDGET destination;
+  EXPECT_TRUE(destination.DoDeserialize(reader));
+  GEN_DELETE reader;
+
+  EXPECT_EQ(destination.GetCounter(), 42);
+  EXPECT_EQ(destination.GetLabel().Compare(_L("hello")), 0);
+  EXPECT_EQ(destination.GetNested().GetInnerValue(), 7);
+}
+#endif
+
+
+#ifdef XSERIALIZABLE_XML_ACTIVE
+TEST(UNITTESTS_XSERIALIZABLE_CLASSNAME, XMLRoundTripPreservesPrimitiveAndNestedFields)
+{
+  XFILEXML              fileXML;
+  XSERIALIZATIONMETHOD* writer = XSERIALIZABLE::CreateInstance(fileXML);
+  ASSERT_TRUE(writer != NULL);
+
+  TESTSERIALIZABLEWIDGET source;
+  source.SetCounter(42);
+  source.SetLabel(_L("hello"));
+  source.GetNested().SetInnerValue(7);
+
+  EXPECT_TRUE(source.DoSerialize(writer));
+  GEN_DELETE writer;
+
+  XSERIALIZATIONMETHOD* reader = XSERIALIZABLE::CreateInstance(fileXML);
+  ASSERT_TRUE(reader != NULL);
+
+  TESTSERIALIZABLEWIDGET destination;
+  EXPECT_TRUE(destination.DoDeserialize(reader));
+  GEN_DELETE reader;
+
+  EXPECT_EQ(destination.GetCounter(), 42);
+  EXPECT_EQ(destination.GetLabel().Compare(_L("hello")), 0);
+  EXPECT_EQ(destination.GetNested().GetInnerValue(), 7);
+}
+#endif
+
+
 }
 #endif

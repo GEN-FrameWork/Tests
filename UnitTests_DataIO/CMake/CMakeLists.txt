@@ -48,7 +48,9 @@ option(APPFLOW_CFG_REMOTEFILE_FEATURE                           "Application Flo
 
 option(GOOGLETEST_FEATURE                                       "Google Test functionality"                               ON )
 option(XSERIALIZABLE_BINARY_FEATURE                             "Serializable Binary"                                     ON )
+option(XSERIALIZABLE_MSGPACK_FEATURE                            "Serializable MessagePack"                                ON )
 option(XSERIALIZABLE_JSON_FEATURE                               "Serializable JSON"                                       ON )
+option(XSERIALIZABLE_XML_FEATURE                                "Serializable XML"                                        ON )
 
 option(XFILE_INI_FEATURE                                        "XFile INI format"                                        ON )
 option(XFILE_CFG_FEATURE                                        "XFile Config format"                                     ON )
@@ -156,6 +158,7 @@ list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Dat
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_DataIO_DIOWebServer_QueryStrings.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_DataIO_DIOCoreProtocol_Header.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_DataIO_DIOCoreProtocol_CFG.cpp")
+list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_DataIO_DIOCoreProtocol_Framing.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_DataIO_DIORemoteFileCFG.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_DataIO_DIOAlerts.cpp")
 list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_DataIO_DIONodeItem.cpp")
@@ -198,3 +201,7 @@ list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/UnitTests_Dat
 # End Proyect
 
 include("${GEN_DIRECTORY}/Common/CMake/GEN_End.cmake")
+
+if(MSVC)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE "/ENTRY:wmainCRTStartup")
+endif()
