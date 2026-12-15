@@ -80,6 +80,7 @@ static void HeaderRoundTrip(DIOCOREPROTOCOL_SERIALIZATIONFORMAT format)
   header.SetMessageType(DIOCOREPROTOCOL_HEADER_MESSAGETYPE_REQUEST);
   header.SetOperation(DIOCOREPROTOCOL_HEADER_OPERATION_COMMAND);
   header.GetOperationParam()->Set(NL("ping"));
+  header.GetProtocolID()->Set(NL("1"));
   header.SetContentType(DIOCOREPROTOCOL_HEADER_CONTENTTYPE_BINARY);
   header.SetContentSize(8);
   header.SetContentCompressSize(0);
@@ -106,6 +107,7 @@ static void HeaderRoundTrip(DIOCOREPROTOCOL_SERIALIZATIONFORMAT format)
   EXPECT_EQ(decoded.GetContentSize(), (XDWORD)8);
   EXPECT_EQ(decoded.GetOperation(), DIOCOREPROTOCOL_HEADER_OPERATION_COMMAND);
   EXPECT_EQ(decoded.GetMessageType(), DIOCOREPROTOCOL_HEADER_MESSAGETYPE_REQUEST);
+  EXPECT_EQ(decoded.GetProtocolID()->Compare(NL("1")), 0);
 }
 
 
