@@ -42,9 +42,12 @@
 #include "XUUID.h"
 
 #include "DIOCoreProtocol.h"
+#include "DIOCoreProtocol_CFG.h"
 #include "DIOCoreProtocol_Connection.h"
 #include "DIOCoreProtocol_Header.h"
 #include "DIOCoreProtocol_Serialization.h"
+
+#include "CipherECDSAX25519.h"
 
 
 /*---- PRECOMPILATION INCLUDES ---------------------------------------------------------------------------------------*/
@@ -200,6 +203,49 @@ TEST(DIOCOREPROTOCOL_FRAMING, ChunkAssemblyManyToOne)
 
   chunks.DeleteContents();
   chunks.DeleteAll();
+}
+
+
+TEST(DIOCOREPROTOCOL_FRAMING, FastCipherProtectRoundTrip)
+{
+  CIPHERECDSAX25519   alice;
+  CIPHERECDSAX25519   bob;
+  DIOCOREPROTOCOL_CFG cfg;
+  DIOCOREPROTOCOL     server(&cfg, NULL);
+  DIOCOREPROTOCOL     client(&cfg, NULL);
+  XBUFFER             plain;
+  XBUFFER             wire;
+  XBUFFER             check;
+
+  ASSERT_TRUE(alice.GenerateRandomPrivateKey());
+  ASSERT_TRUE(alice.CreatePublicKey());
+  ASSERT_TRUE(bob.GenerateRandomPrivateKey());
+  ASSERT_TRUE(bob.CreatePublicKey());
+  ASSERT_TRUE(alice.CreateSharedKey(bob.GetKey(CIPHERECDSAX25519_TYPEKEY_PUBLIC)));
+  ASSERT_TRUE(bob.CreateSharedKey(alice.GetKey(CIPHERECDSAX25519_TYPEKEY_PUBLIC)));
+
+  ASSERT_TRUE(server.FastCipher_Activate(alice.GetKey(CIPHERECDSAX25519_TYPEKEY_SHARED), CIPHERECDSAX25519_MAXKEY, true));
+  ASSERT_TRUE(client.FastCipher_Activate(bob.GetKey(CIPHERECDSAX25519_TYPEKEY_SHARED), CIPHERECDSAX25519_MAXKEY, false));
+
+  for(XDWORD c = 0; c < 48; c++)
+    {
+      ASSERT_TRUE(plain.Add((XBYTE)(c + 1)));
+    }
+
+  wire.CopyFrom(plain);
+  ASSERT_TRUE(server.FastCipher_ProtectContent(wire));
+  EXPECT_GT(wire.GetSize(), plain.GetSize());
+  EXPECT_FALSE(wire.Compare(plain));
+
+  check.CopyFrom(wire);
+  ASSERT_TRUE(client.FastCipher_UnprotectContent(check));
+  EXPECT_TRUE(check.Compare(plain));
+
+  wire.CopyFrom(plain);
+  ASSERT_TRUE(client.FastCipher_ProtectContent(wire));
+  check.CopyFrom(wire);
+  ASSERT_TRUE(server.FastCipher_UnprotectContent(check));
+  EXPECT_TRUE(check.Compare(plain));
 }
 
 

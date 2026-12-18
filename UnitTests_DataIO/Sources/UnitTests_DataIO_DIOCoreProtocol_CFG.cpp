@@ -92,6 +92,35 @@ TEST(DIOCOREPROTOCOL_CFG, DefaultsAndSetters)
   EXPECT_TRUE(cfg.BusMode_IsActive());
   EXPECT_EQ(cfg.BusMode_GetTimeOutBusFree(), (XDWORD)40);
   EXPECT_EQ(cfg.BusMode_GetTimeOutSendData(), (XDWORD)200);
+
+  EXPECT_EQ(cfg.GetChannelMode(), DIOCOREPROTOCOL_CHANNELMODE_DUPLEX);
+  EXPECT_TRUE(cfg.Channel_IsHalf());
+  cfg.BusMode_Activate(false);
+  EXPECT_FALSE(cfg.Channel_IsHalf());
+
+  cfg.SetChannelMode(DIOCOREPROTOCOL_CHANNELMODE_HALF);
+  EXPECT_EQ(cfg.GetChannelMode(), DIOCOREPROTOCOL_CHANNELMODE_HALF);
+  EXPECT_TRUE(cfg.Channel_IsHalf());
+  cfg.SetHalfTimeOutBusFree(25);
+  cfg.SetHalfTimeOutSendData(90);
+  cfg.SetHalfMaxRetries(2);
+  cfg.SetHalfMaxFrameSize(128);
+  EXPECT_EQ(cfg.Channel_GetTimeOutBusFree(), (XDWORD)25);
+  EXPECT_EQ(cfg.Channel_GetTimeOutSendData(), (XDWORD)90);
+  EXPECT_EQ(cfg.GetHalfMaxRetries(), (XDWORD)2);
+  EXPECT_EQ(cfg.GetHalfMaxFrameSize(), (XDWORD)128);
+
+  EXPECT_EQ(cfg.GetCipherMode(), DIOCOREPROTOCOL_CIPHERMODE_NONE);
+  cfg.SetCipherMode(DIOCOREPROTOCOL_CIPHERMODE_FASTCIPHER);
+  EXPECT_EQ(cfg.GetCipherMode(), DIOCOREPROTOCOL_CIPHERMODE_FASTCIPHER);
+  EXPECT_TRUE(cfg.GetIsCipher());
+
+  DIOCOREPROTOCOL_CIPHERMODE parsed = DIOCOREPROTOCOL_CIPHERMODE_NONE;
+  XSTRING                    modename;
+  EXPECT_TRUE(cfg.CipherMode_FromString(NL("tls"), parsed));
+  EXPECT_EQ(parsed, DIOCOREPROTOCOL_CIPHERMODE_TLS);
+  EXPECT_TRUE(cfg.CipherMode_ToString(DIOCOREPROTOCOL_CIPHERMODE_FASTCIPHER, modename));
+  EXPECT_TRUE(!modename.Compare(NL("fastcipher"), true));
 }
 
 
