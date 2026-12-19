@@ -114,6 +114,32 @@ TEST(DIOCAMERAFRAME, OperatorAssign)
 }
 
 
+TEST(DIOCAMERAFRAME, MJPEGCompressedCopy)
+{
+  DIOCAMERAFRAME src;
+  XBYTE          jpegsoi[] = { 0xFF, 0xD8, 0xFF, 0xD9 };
+
+  src.SetWidth(640);
+  src.SetHeight(480);
+  src.SetStride(0);
+  src.SetPixelFormat(DIOCAMERA_PIXELFORMAT_MJPEG_COMPRESSED);
+  src.SetSequence(3);
+  src.GetBuffer()->Add(jpegsoi, sizeof(jpegsoi));
+
+  DIOCAMERAFRAME dst;
+  EXPECT_TRUE(dst.CopyFrom(src));
+
+  EXPECT_EQ(dst.GetPixelFormat(), DIOCAMERA_PIXELFORMAT_MJPEG_COMPRESSED);
+  EXPECT_EQ(dst.GetWidth(), 640);
+  EXPECT_EQ(dst.GetHeight(), 480);
+  EXPECT_EQ(dst.GetStride(), 0);
+  EXPECT_EQ(dst.GetSequence(), 3);
+  EXPECT_EQ(dst.GetBuffer()->GetSize(), sizeof(jpegsoi));
+  EXPECT_EQ(dst.GetBuffer()->Get()[0], (XBYTE)0xFF);
+  EXPECT_EQ(dst.GetBuffer()->Get()[1], (XBYTE)0xD8);
+}
+
+
 }
 #endif
 #endif

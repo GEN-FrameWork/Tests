@@ -95,6 +95,20 @@ TEST(DIOCAMERACONFIG, Setters)
 }
 
 
+TEST(DIOCAMERACONFIG, PixelFormatMJPEGCompressed)
+{
+  DIOCAMERACONFIG config;
+
+  EXPECT_EQ(config.GetPixelFormat(), DIOCAMERA_PIXELFORMAT_RGB24);
+
+  config.SetPixelFormat(DIOCAMERA_PIXELFORMAT_MJPEG_COMPRESSED);
+  EXPECT_EQ(config.GetPixelFormat(), DIOCAMERA_PIXELFORMAT_MJPEG_COMPRESSED);
+
+  config.SetPixelFormat(DIOCAMERA_PIXELFORMAT_RGB24);
+  EXPECT_EQ(config.GetPixelFormat(), DIOCAMERA_PIXELFORMAT_RGB24);
+}
+
+
 }
 #endif
 #endif
