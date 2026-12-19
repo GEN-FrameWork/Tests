@@ -148,6 +148,13 @@
 #include "DIONotificationsManager.h"
 #include "DIOWebClient_XEvent.h"
 #include "DIOWebClient.h"
+#ifdef DIO_STREAMWEBSOCKET_ACTIVE
+#include "DIOStreamWebSocketClient.h"
+#endif
+#ifdef DIO_WEBSERVER_ACTIVE
+#include "DIOWebServer.h"
+#include "DIOWebServer_XEvent.h"
+#endif
 #include "DIOCheckTCPIPConnections.h"
 #include "DIOCheckInternetConnection.h"
 #ifdef DIO_SCRAPERWEB_ACTIVE
@@ -765,6 +772,7 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_SharedMemory                  , _L("Test SharedMemory")                    },
                                                       { false  , Test_GPIO                          , _L("Test GPIO")                            },
                                                       { false  , Test_WebClient                     , _L("Test WebClient")                       },
+                                                      { false  , Test_DIOStreamWebSocketClient      , _L("Test Stream WebSocket Client")         },
                                                       { false  , Test_MPSSE                         , _L("Test MPSSE")                           },
                                                       { false  , Test_ScraperWeb                    , _L("Test Scraper Script")                  },
                                                       { false  , Test_DNSResolver                   , _L("Test DNS Resolver")                    },
@@ -2213,6 +2221,118 @@ bool DEVTESTS_CONSOLE::Test_WebClient(DEVTESTS_CONSOLE* tests)
 
 
   return status;
+}
+
+
+#if defined(DIO_STREAMWEBSOCKET_ACTIVE) && defined(DIO_WEBSERVER_ACTIVE)
+
+class DEVTESTS_WEBSOCKET_ECHO_HANDLER : public XOBSERVER
+{
+  public:
+
+    void HandleEvent(XEVENT* xevent)
+    {
+      if(!xevent) return;
+      if(xevent->GetEventFamily() != XEVENT_TYPE_WEBSERVER) return;
+
+      DIOWEBSERVER_XEVENT* serverevent = (DIOWEBSERVER_XEVENT*)xevent;
+
+      if(serverevent->GetEventType() == DIOWEBSERVER_XEVENT_TYPE_WEBSOCKET_CONNECTED)
+        {
+          serverevent->SetStatus(true);
+          return;
+        }
+
+      if(serverevent->GetEventType() != DIOWEBSERVER_XEVENT_TYPE_WEBSOCKET_READDATA) return;
+
+      DIOWEBSERVER* server = serverevent->GetServer();
+      XBUFFER*      data   = serverevent->GetReadDataWebSocket();
+
+      if(!server || !data || data->IsEmpty()) return;
+
+      server->Websocket_Write((*data));
+    }
+};
+
+#endif
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_DIOStreamWebSocketClient(DEVTESTS_CONSOLE* tests)
+* @brief      Local WebSocket client echo against DIOWEBSERVER
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_DIOStreamWebSocketClient(DEVTESTS_CONSOLE* tests)
+{
+  #if defined(DIO_STREAMWEBSOCKET_ACTIVE) && defined(DIO_WEBSERVER_ACTIVE)
+
+  DEVTESTS_WEBSOCKET_ECHO_HANDLER  handler;
+  DIOWEBSERVER                     server;
+  DIOSTREAMWEBSOCKETCLIENTCONFIG   config;
+  DIOSTREAMWEBSOCKETCLIENT         client(&config);
+  XSTRING                          url;
+  XSTRING                          addrlocal(_L("127.0.0.1"));
+  XBUFFER                          payload;
+  XBUFFER                          received;
+  static const XBYTE               kPayload[] = { 'G','E','N','W','S' };
+  bool                             status = false;
+
+  if(!tests) return false;
+
+  if(!server.Ini(18091, true, DIOWEBSERVER_DEFAULTTIMEOUTSERVERPAGE, &addrlocal)) return false;
+
+  handler.SubscribeEvent(DIOWEBSERVER_XEVENT_TYPE_WEBSOCKET_CONNECTED, &server);
+  handler.SubscribeEvent(DIOWEBSERVER_XEVENT_TYPE_WEBSOCKET_READDATA, &server);
+  GEN_XSLEEP.MilliSeconds(1200);
+
+  url = _L("ws://127.0.0.1:18091/echo");
+  status = config.URL_Set(url);
+  if(status) status = client.Open();
+
+  if(status)
+    {
+      payload.Add((XBYTE*)kPayload, (XDWORD)sizeof(kPayload));
+      status = (client.Write(payload.Get(), payload.GetSize()) == payload.GetSize());
+    }
+
+  if(status)
+    {
+      for(int attempt=0; attempt<40; attempt++)
+        {
+          XBYTE  buffer[64];
+          XDWORD size = client.Read(buffer, sizeof(buffer));
+
+          if(size) received.Add(buffer, size);
+          if(received.GetSize() >= payload.GetSize()) break;
+
+          GEN_XSLEEP.MilliSeconds(50);
+        }
+
+      status = received.Compare(payload);
+    }
+
+  client.Close();
+  handler.UnSubscribeEvent(DIOWEBSERVER_XEVENT_TYPE_WEBSOCKET_READDATA, &server);
+  handler.UnSubscribeEvent(DIOWEBSERVER_XEVENT_TYPE_WEBSOCKET_CONNECTED, &server);
+  server.End();
+
+  XTRACE_PRINTCOLOR((status?1:4), _L("Stream WebSocket Client local echo: %s"), status?_L("Ok!"):_L("Error!"));
+
+  return status;
+
+  #else
+
+  if(tests) XTRACE_PRINTCOLOR(4, _L("Stream WebSocket Client test requires DIO_STREAMWEBSOCKET and DIO_WEBSERVER."));
+
+  return false;
+
+  #endif
 }
 
 

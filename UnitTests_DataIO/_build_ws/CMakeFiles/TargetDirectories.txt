@@ -1,0 +1,4 @@
+E:/Projects/GEN_FrameWork/Tests/UnitTests_DataIO/_build_ws/CMakeFiles/unittests_dataio.dir
+E:/Projects/GEN_FrameWork/Tests/UnitTests_DataIO/_build_ws/CMakeFiles/test.dir
+E:/Projects/GEN_FrameWork/Tests/UnitTests_DataIO/_build_ws/CMakeFiles/edit_cache.dir
+E:/Projects/GEN_FrameWork/Tests/UnitTests_DataIO/_build_ws/CMakeFiles/rebuild_cache.dir

@@ -1,0 +1,2 @@
+#pragma code_page(65001)
+1 /* CREATEPROCESS_MANIFEST_RESOURCE_ID */ 24 /* RT_MANIFEST */ "E:/Projects/GEN_FrameWork/Tests/UnitTests_DataIO/_build_ws/CMakeFiles/unittests_dataio.dir/embed.manifest"
