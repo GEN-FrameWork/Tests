@@ -108,13 +108,13 @@ class LOCALHTTPS_PQC_HANDLER : public XOBSERVER
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
-* @fn         bool ConfigureHybridTLS(DIOSTREAMTLSCONFIG* config, XWORD group, XBUFFER& certder, CIPHERKEYSYMMETRICAL* privatekey, bool isserver)
+* @fn         bool ConfigureHybridTLS(DIOSTREAMTLSCONFIG* config, XWORD group, XBUFFER& certder, CIPHERKEYSYMMETRICAL* privatekey, bool isserver, int handshaketimeout)
 * @brief      Pin TLS 1.3 + REQUIRE_HYBRID + one group (+ server credentials when isserver)
 * @note       Server configs must stay unfrozen: DIOWEBSERVER::Ini sets timeouts then Freezes.
 * @ingroup    TESTS
 *
 * --------------------------------------------------------------------------------------------------------------------*/
-static bool ConfigureHybridTLS(DIOSTREAMTLSCONFIG* config, XWORD group, XBUFFER& certder, CIPHERKEYSYMMETRICAL* privatekey, bool isserver)
+static bool ConfigureHybridTLS(DIOSTREAMTLSCONFIG* config, XWORD group, XBUFFER& certder, CIPHERKEYSYMMETRICAL* privatekey, bool isserver, int handshaketimeout)
 {
   if(!config) return false;
 
@@ -123,6 +123,7 @@ static bool ConfigureHybridTLS(DIOSTREAMTLSCONFIG* config, XWORD group, XBUFFER&
   if(!config->SupportedGroups_Delete()) return false;
   if(!config->SupportedGroup_Add(group)) return false;
   if(!config->SetKeyExchangePolicy(DIOSTREAMTLS_KEYEXCHANGEPOLICY_REQUIRE_HYBRID_PQC)) return false;
+  if(!config->SetHandshakeTimeout(handshaketimeout)) return false;
 
   config->SessionResumption_Activate(false);
 
@@ -163,11 +164,16 @@ static void RunConsecutiveGetsForGroup(XWORD group, int listenport)
 
   DIOSTREAMTLSCONFIG* servertls = GEN_NEW DIOSTREAMTLSCONFIG();
   ASSERT_NE(servertls, (DIOSTREAMTLSCONFIG*)NULL);
-  ASSERT_TRUE(ConfigureHybridTLS(servertls, group, servercertder, &serverprivate, true));
+  ASSERT_TRUE(ConfigureHybridTLS(servertls, group, servercertder, &serverprivate, true, kGetTimeoutSeconds));
 
   LOCALHTTPS_PQC_HANDLER handler;
   DIOWEBSERVER server;
   XSTRING addrlocal(_L("127.0.0.1"));
+  DIOWEBSERVER_TIMEOUTS servertimeouts;
+
+  // DIOWEBSERVER::Ini replaces the TLS handshake timeout with timeouts.tlshandshake.
+  servertimeouts.tlshandshake = kGetTimeoutSeconds;
+  ASSERT_TRUE(server.SetTimeouts(servertimeouts));
 
   // RegisterEvent(REQUEST) happens inside Ini; subscribe only after that.
   ASSERT_TRUE(server.Ini(servertls, listenport, DIOWEBSERVER_DEFAULTTIMEOUTSERVERPAGE, &addrlocal));
@@ -178,7 +184,7 @@ static void RunConsecutiveGetsForGroup(XWORD group, int listenport)
   DIOWEBCLIENT client;
   DIOSTREAMTLSCONFIG* clienttls = client.GetStreamTLSCFG();
   ASSERT_NE(clienttls, (DIOSTREAMTLSCONFIG*)NULL);
-  ASSERT_TRUE(ConfigureHybridTLS(clienttls, group, servercertder, NULL, false));
+  ASSERT_TRUE(ConfigureHybridTLS(clienttls, group, servercertder, NULL, false, kGetTimeoutSeconds));
 
   XSTRING url;
   url.Format(_L("https://localhost:%d/"), listenport);
