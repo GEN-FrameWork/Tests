@@ -172,14 +172,13 @@ static void RunConsecutiveGetsForGroup(XWORD group, int listenport)
   DIOWEBSERVER_TIMEOUTS servertimeouts;
 
   // DIOWEBSERVER::Ini replaces the TLS handshake timeout with timeouts.tlshandshake.
-  servertimeouts.tlshandshake = kGetTimeoutSeconds;
+  servertimeouts.connectaccept = kGetTimeoutSeconds;
+  servertimeouts.tlshandshake  = kGetTimeoutSeconds;
   ASSERT_TRUE(server.SetTimeouts(servertimeouts));
 
   // RegisterEvent(REQUEST) happens inside Ini; subscribe only after that.
   ASSERT_TRUE(server.Ini(servertls, listenport, DIOWEBSERVER_DEFAULTTIMEOUTSERVERPAGE, &addrlocal));
   ASSERT_TRUE(handler.SubscribeEvent(DIOWEBSERVER_XEVENT_TYPE_REQUEST, &server));
-
-  GEN_XSLEEP.MilliSeconds(1200);
 
   DIOWEBCLIENT client;
   DIOSTREAMTLSCONFIG* clienttls = client.GetStreamTLSCFG();
@@ -193,6 +192,22 @@ static void RunConsecutiveGetsForGroup(XWORD group, int listenport)
   XBUFFER expected;
 
   ASSERT_TRUE(expected.Add((XBYTE*)kBodyBytes, (XDWORD)sizeof(kBodyBytes)));
+
+  // Ini returns before the first listener is accepting. Wait until one GET succeeds, then require every measured GET to succeed on the first attempt.
+  bool serverready = false;
+  for(int attempt=0; attempt<(kGetTimeoutSeconds * 10); attempt++)
+    {
+      XBUFFER readybody;
+      if(client.Get(url.Get(), readybody, NULL, kGetTimeoutSeconds) && (readybody.GetSize() == expected.GetSize()) && (memcmp(readybody.Get(), expected.Get(), expected.GetSize()) == 0))
+        {
+          serverready = true;
+          break;
+        }
+
+      GEN_XSLEEP.MilliSeconds(100);
+    }
+
+  ASSERT_TRUE(serverready) << "HTTPS server did not accept a GET before the readiness deadline";
 
   for(int i=0; i<kGetCount; i++)
     {
@@ -210,9 +225,6 @@ static void RunConsecutiveGetsForGroup(XWORD group, int listenport)
       EXPECT_EQ(body.GetSize(), expected.GetSize());
       ASSERT_EQ(body.GetSize(), expected.GetSize());
       EXPECT_EQ(memcmp(body.Get(), expected.Get(), expected.GetSize()), 0);
-
-      // Brief pause so MODE_NORMAL teardown can Disconnect before the next handshake.
-      GEN_XSLEEP.MilliSeconds(100);
     }
 
   handler.UnSubscribeEvent(DIOWEBSERVER_XEVENT_TYPE_REQUEST, &server);
