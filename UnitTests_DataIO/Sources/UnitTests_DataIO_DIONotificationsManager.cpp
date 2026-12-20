@@ -57,7 +57,15 @@ TEST(DIONOTIFICATIONSMANAGER, ShowMessageFromXString)
   appname    = _L("DataIO Unit Tests");
   message    = _L("GEN notification test");
 
-  ASSERT_TRUE(notificationmanager->Ini(ownertitle.Get(), appname.Get()));
+  if(!notificationmanager->Ini(ownertitle.Get(), appname.Get()))
+    {
+      EXPECT_TRUE(GEN_DIOFACTORY.DeleteNotificationsManager(notificationmanager));
+      #ifdef LINUX
+      GTEST_SKIP() << "Desktop notification service is not available";
+      #else
+      FAIL() << "Notifications manager initialization failed";
+      #endif
+    }
 
   DIONOTIFICATION notification;
 
