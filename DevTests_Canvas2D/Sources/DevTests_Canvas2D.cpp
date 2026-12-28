@@ -65,6 +65,9 @@
 #include "HashMD5.h"
 
 #include "DIOFactory.h"
+#include "DIOGPIO.h"
+#include "DIOMPSSE.h"
+#include "DIOSPI_Devices.h"
 #include "DIOStreamDeviceIP.h"
 #include "DIOStreamIPLocalEnumDevices.h"
 #include "DIOStreamTCPIPConfig.h"
@@ -374,6 +377,8 @@ bool DEVTESTS_CANVAS2D::AppProc_FirstUpdate()
 
   //--------------------------------------------------------------------------------
 
+  Do_Tests();
+
   return true;
 }
 
@@ -469,6 +474,12 @@ bool DEVTESTS_CANVAS2D::AppProc_End()
   SetCurrentState(DEVTESTS_CANVAS2D_XFSMSTATE_END);
 
   //--------------------------------------------------------------------------------------
+
+  End_SSD1331();
+  End_SSD1306();
+  End_ST7789();
+  End_ST7789V();
+  End_SSD1681();
 
   if(backgroundbmp)
     {
@@ -757,6 +768,11 @@ bool DEVTESTS_CANVAS2D::DrawFrame()
 
   //canvas->DrawFramerate(GetMainScreen(), 2, 20);
 
+  if(ssd1331active || ssd1331failed)           Draw_SSD1331();
+   else if(ssd1306active || ssd1306failed)     Draw_SSD1306();
+   else if(st7789active || st7789failed)       Draw_ST7789();
+   else if(st7789vactive || st7789vfailed)     Draw_ST7789V();
+   else if(ssd1681active || ssd1681failed)     Draw_SSD1681();
 
   return true;
 }
@@ -773,8 +789,13 @@ bool DEVTESTS_CANVAS2D::DrawFrame()
 * --------------------------------------------------------------------------------------------------------------------*/
 bool DEVTESTS_CANVAS2D::Do_Tests()
 {
-  DEVTESTS_CANVAS2D_LIST_FUNCTION listfunctions[] =  {   { true   , Test_ScriptLibInputSimulated     , _L("Test Script Lib Input Simulated")                    },
-                                                         { false  , Test_LoadVectorFileDXF           , _L("Test Load Vector File DXF")                          }                                                     
+  DEVTESTS_CANVAS2D_LIST_FUNCTION listfunctions[] =  {   { false  , Test_ScriptLibInputSimulated     , _L("Test Script Lib Input Simulated")                    },
+                                                         { false  , Test_LoadVectorFileDXF           , _L("Test Load Vector File DXF")                          },
+                                                         { false  , Test_SPI_OLEDDisplaySSD1331      , _L("Test SPI OLED Display SSD1331")                      },
+                                                         { false  , Test_SPI_OLEDDisplaySSD1306      , _L("Test SPI OLED Display SSD1306")                      },
+                                                         { false  , Test_SPI_TFTDisplayST7789        , _L("Test SPI TFT Display ST7789")                        },
+                                                         { true   , Test_SPI_TFTDisplayST7789V       , _L("Test SPI TFT Display ST7789V 2inch")                 },
+                                                         { false  , Test_SPI_EPAPERDisplaySSD1681    , _L("Test SPI e-Paper Display SSD1681 1.54inch")          }
                                                      };
 
   for(int c=0; c<(sizeof(listfunctions)/sizeof(DEVTESTS_CANVAS2D_LIST_FUNCTION)); c++)
@@ -845,6 +866,1115 @@ bool DEVTESTS_CANVAS2D::Test_LoadVectorFileDXF(DEVTESTS_CANVAS2D* tests)
     }
 
   return true;
+}
+
+
+class DEVTESTS_CANVAS2D_MPSSEGPIO : public DIOGPIO
+{
+  public:
+
+    bool                    SetMode                       (DIOGPIO_ENTRY* entry, XWORD mode);
+    bool                    GetValue                      (DIOGPIO_ENTRY* entry);
+    bool                    SetValue                      (DIOGPIO_ENTRY* entry, bool value);
+};
+
+
+bool DEVTESTS_CANVAS2D_MPSSEGPIO::SetMode(DIOGPIO_ENTRY* entry, XWORD mode)
+{
+  if(!entry) return false;
+
+  entry->SetMode(mode);
+
+  if(!GEN_DIOMPSSE_SHARED) GEN_DIOMPSSE_SHARED = GEN_NEW DIOMPSSE();
+  if(!GEN_DIOMPSSE_SHARED) return false;
+
+  if(mode & DIOGPIO_MODE_INPUT) return GEN_DIOMPSSE_SHARED->SetADBUSGPIODirection((XBYTE)entry->GetPin(), false);
+
+  return GEN_DIOMPSSE_SHARED->SetADBUSGPIODirection((XBYTE)entry->GetPin(), true);
+}
+
+
+bool DEVTESTS_CANVAS2D_MPSSEGPIO::GetValue(DIOGPIO_ENTRY* entry)
+{
+  if(!entry) return false;
+  if(!GEN_DIOMPSSE_SHARED) return false;
+
+  return GEN_DIOMPSSE_SHARED->GetADBUSGPIO((XBYTE)entry->GetPin());
+}
+
+
+bool DEVTESTS_CANVAS2D_MPSSEGPIO::SetValue(DIOGPIO_ENTRY* entry, bool value)
+{
+  if(!entry) return false;
+
+  if(!GEN_DIOMPSSE_SHARED) GEN_DIOMPSSE_SHARED = GEN_NEW DIOMPSSE();
+  if(!GEN_DIOMPSSE_SHARED) return false;
+
+  return GEN_DIOMPSSE_SHARED->SetADBUSGPIO((XBYTE)entry->GetPin(), value);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Ini_SSD1331()
+* @brief      Initializes the SSD1331 display on the MPSSE cable.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Ini_SSD1331()
+{
+#if defined(DIO_STREAMMPSSESPI_ACTIVE) && defined(DIO_STREAMSPI_OLEDDISPLAY_SSD1331_ACTIVE)
+
+  if(ssd1331active) return true;
+
+  if(DIOGPIO::GetIsInstanced()) previousgpio = &GEN_DIOGPIO;
+
+  mpssegpio = GEN_NEW DEVTESTS_CANVAS2D_MPSSEGPIO();
+  if(!mpssegpio) return false;
+
+  DIOGPIO::SetInstance(mpssegpio);
+
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1331_DC, 4);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1331_RESET, 5);
+
+  ssd1331 = GEN_NEW DIOSPIOLEDDISPLAYSSD1331();
+  if(!ssd1331) return false;
+
+  ssd1331->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_DC, DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1331_DC);
+  ssd1331->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_RESET, DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1331_RESET);
+
+      if(!ssd1331->Ini((XCHAR*)_L("C232HM-EDHSL-0"), 10))
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[SSD1331] Ini failed."));
+      APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1331] Ini failed."));
+      ssd1331failed = true;
+      return false;
+    }
+
+  ssd1331buffer = GEN_NEW XBYTE[ssd1331->GetSizeBuffer()];
+  if(!ssd1331buffer)
+    {
+      ssd1331failed = true;
+      return false;
+    }
+
+  ssd1331active = true;
+  ssd1331failed = false;
+  ssd1331frame  = 0;
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[SSD1331] Ini OK. %d x %d."), ssd1331->GetWidth(), ssd1331->GetHeight());
+
+  return true;
+#else
+  ssd1331failed = true;
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[SSD1331] SPI MPSSE or SSD1331 is not active."));
+  return false;
+#endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::End_SSD1331()
+* @brief      Ends the SSD1331 display test.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::End_SSD1331()
+{
+  if(ssd1331)
+    {
+      if(ssd1331active) ssd1331->Clear(DIOSPIOLEDDISPLAYSSD1331_COLOR_BLACK);
+      ssd1331->End();
+      GEN_DELETE ssd1331;
+    }
+
+  if(ssd1331buffer) GEN_DELETE_ARRAY ssd1331buffer;
+
+  if(previousgpio) DIOGPIO::SetInstance(previousgpio);
+
+  if(mpssegpio) GEN_DELETE mpssegpio;
+
+  DIOMPSSE::DestroySharedIfIdle();
+
+  previousgpio  = NULL;
+  mpssegpio     = NULL;
+  ssd1331buffer = NULL;
+  ssd1331active = false;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Draw_SSD1331()
+* @brief      Draws the SSD1331 test frame on the window and on the display.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Draw_SSD1331()
+{
+  GRPVIEWPORT*      viewport = NULL;
+  GRP2DCANVAS*      canvas   = NULL;
+  int               scale    = 6;
+  int               originx  = 40;
+  int               originy  = 80;
+  int               width    = 96;
+  int               height   = 64;
+  int               box      = 0;
+
+  viewport = GetMainScreen()->GetViewport(0);
+  if(viewport) canvas = viewport->GetCanvas();
+  if(!canvas) return false;
+
+  canvas->Clear(&colorblack);
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, 30, (XCHAR*)_L("SSD1331  C232HM-EDHSL-0"));
+
+  if(ssd1331failed || !ssd1331active || !ssd1331 || !ssd1331buffer)
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, 60, (XCHAR*)_L("SSD1331 ini failed"));
+      return false;
+    }
+
+  width  = ssd1331->GetWidth();
+  height = ssd1331->GetHeight();
+  box    = ssd1331frame % (width - 12);
+
+  canvas->SetFillColor(&colorred);
+  canvas->Rectangle(originx, originy, originx + ((width / 3) * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorgreen);
+  canvas->Rectangle(originx + ((width / 3) * scale), originy, originx + (((width * 2) / 3) * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorblue);
+  canvas->Rectangle(originx + (((width * 2) / 3) * scale), originy, originx + (width * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorwhite);
+  canvas->Rectangle(originx + (box * scale), originy + (24 * scale), originx + ((box + 12) * scale), originy + (40 * scale), true);
+
+  for(int y=0; y<height; y++)
+    {
+      for(int x=0; x<width; x++)
+        {
+          GRP2DCOLOR_RGBA8* pixel = (GRP2DCOLOR_RGBA8*)canvas->GetPixel(originx + (x * scale) + (scale / 2), originy + (y * scale) + (scale / 2));
+          XBYTE             red   = pixel ? pixel->r : 0;
+          XBYTE             green = pixel ? pixel->g : 0;
+          XBYTE             blue  = pixel ? pixel->b : 0;
+          XWORD             rgb565 = (XWORD)(((red & 0xF8) << 8) | ((green & 0xFC) << 3) | (blue >> 3));
+          int               index  = ((y * width) + x) * 2;
+
+          ssd1331buffer[index]     = (XBYTE)(rgb565 >> 8);
+          ssd1331buffer[index + 1] = (XBYTE)(rgb565 & 0xFF);
+        }
+    }
+
+  if(!ssd1331->Update(ssd1331buffer))
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("SSD1331 update failed"));
+      return false;
+    }
+
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("ESC closes the test"));
+
+  ssd1331frame++;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Test_SPI_OLEDDisplaySSD1331(DEVTESTS_CANVAS2D* tests)
+* @brief      Runs the SPI OLED display SSD1331 test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Test_SPI_OLEDDisplaySSD1331(DEVTESTS_CANVAS2D* tests)
+{
+  if(!tests) return false;
+
+  return tests->Ini_SSD1331();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Ini_SSD1306()
+* @brief      Initializes the SSD1306 display on the MPSSE cable.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Ini_SSD1306()
+{
+#if defined(DIO_STREAMMPSSESPI_ACTIVE) && defined(DIO_STREAMSPI_OLEDDISPLAY_SSD1306_ACTIVE)
+
+  if(ssd1306active) return true;
+
+  if(DIOGPIO::GetIsInstanced()) previousgpio = &GEN_DIOGPIO;
+
+  mpssegpio = GEN_NEW DEVTESTS_CANVAS2D_MPSSEGPIO();
+  if(!mpssegpio) return false;
+
+  DIOGPIO::SetInstance(mpssegpio);
+
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1306_DC, 4);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1306_RESET, 5);
+
+  ssd1306 = GEN_NEW DIOSPIOLEDDISPLAYSSD1306(128, 64);
+  if(!ssd1306)
+    {
+      ssd1306failed = true;
+      return false;
+    }
+
+  ssd1306->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_DC, DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1306_DC);
+  ssd1306->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_RESET, DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1306_RESET);
+
+  if(!ssd1306->Ini((XCHAR*)_L("C232HM-EDHSL-0"), 10))
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[SSD1306] Ini failed."));
+      APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1306] Ini failed."));
+      ssd1306failed = true;
+      return false;
+    }
+
+  ssd1306buffer = GEN_NEW XBYTE[ssd1306->GetSizeBuffer()];
+  if(!ssd1306buffer)
+    {
+      ssd1306failed = true;
+      return false;
+    }
+
+  ssd1306active = true;
+  ssd1306failed = false;
+  ssd1306frame  = 0;
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[SSD1306] Ini OK. %d x %d."), ssd1306->GetWidth(), ssd1306->GetHeight());
+
+  return true;
+#else
+  ssd1306failed = true;
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[SSD1306] SPI MPSSE or SSD1306 is not active."));
+  return false;
+#endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::End_SSD1306()
+* @brief      Ends the SSD1306 display test.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::End_SSD1306()
+{
+  if(ssd1306)
+    {
+      if(ssd1306active) ssd1306->Clear(0x00);
+      ssd1306->End();
+      GEN_DELETE ssd1306;
+    }
+
+  if(ssd1306buffer) GEN_DELETE_ARRAY ssd1306buffer;
+
+  if(previousgpio) DIOGPIO::SetInstance(previousgpio);
+
+  if(mpssegpio) GEN_DELETE mpssegpio;
+
+  DIOMPSSE::DestroySharedIfIdle();
+
+  previousgpio  = NULL;
+  mpssegpio     = NULL;
+  ssd1306       = NULL;
+  ssd1306buffer = NULL;
+  ssd1306active = false;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Draw_SSD1306()
+* @brief      Draws the SSD1306 test frame on the window and on the display.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Draw_SSD1306()
+{
+  GRPVIEWPORT*      viewport = NULL;
+  GRP2DCANVAS*      canvas   = NULL;
+  int               scale    = 4;
+  int               originx  = 40;
+  int               originy  = 80;
+  int               width    = 128;
+  int               height   = 64;
+  int               box      = 0;
+
+  viewport = GetMainScreen()->GetViewport(0);
+  if(viewport) canvas = viewport->GetCanvas();
+  if(!canvas) return false;
+
+  canvas->Clear(&colorblack);
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, 30, (XCHAR*)_L("SSD1306  C232HM-EDHSL-0"));
+
+  if(ssd1306failed || !ssd1306active || !ssd1306 || !ssd1306buffer)
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, 60, (XCHAR*)_L("SSD1306 ini failed"));
+      return false;
+    }
+
+  width  = ssd1306->GetWidth();
+  height = ssd1306->GetHeight();
+  box    = ssd1306frame % (width - 16);
+
+  memset(ssd1306buffer, 0, ssd1306->GetSizeBuffer());
+
+  for(int y=0; y<height; y++)
+    {
+      for(int x=0; x<width; x++)
+        {
+          bool on = false;
+
+          if((y < 2) || (y >= (height - 2)) || (x < 2) || (x >= (width - 2))) on = true;
+          if((x >= box) && (x < (box + 16)) && (y >= 24) && (y < 40))         on = true;
+
+          if(on)
+            {
+              int index = x + ((y / 8) * width);
+              ssd1306buffer[index] |= (XBYTE)(1 << (y % 8));
+            }
+        }
+    }
+
+  canvas->SetFillColor(&colorwhite);
+  canvas->Rectangle(originx, originy, originx + (width * scale), originy + (2 * scale), true);
+  canvas->Rectangle(originx, originy + ((height - 2) * scale), originx + (width * scale), originy + (height * scale), true);
+  canvas->Rectangle(originx, originy, originx + (2 * scale), originy + (height * scale), true);
+  canvas->Rectangle(originx + ((width - 2) * scale), originy, originx + (width * scale), originy + (height * scale), true);
+  canvas->Rectangle(originx + (box * scale), originy + (24 * scale), originx + ((box + 16) * scale), originy + (40 * scale), true);
+
+  if(!ssd1306->Update(ssd1306buffer))
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("SSD1306 update failed"));
+      return false;
+    }
+
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("ESC closes the test"));
+
+  ssd1306frame++;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Test_SPI_OLEDDisplaySSD1306(DEVTESTS_CANVAS2D* tests)
+* @brief      Runs the SPI OLED display SSD1306 test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Test_SPI_OLEDDisplaySSD1306(DEVTESTS_CANVAS2D* tests)
+{
+  if(!tests) return false;
+
+  return tests->Ini_SSD1306();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Ini_ST7789()
+* @brief      Initializes the ST7789 display on the MPSSE cable.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Ini_ST7789()
+{
+#if defined(DIO_STREAMMPSSESPI_ACTIVE) && defined(DIO_STREAMSPI_TFTDISPLAY_ST7789_ACTIVE)
+
+  if(st7789active) return true;
+
+  if(DIOGPIO::GetIsInstanced()) previousgpio = &GEN_DIOGPIO;
+
+  mpssegpio = GEN_NEW DEVTESTS_CANVAS2D_MPSSEGPIO();
+  if(!mpssegpio) return false;
+
+  DIOGPIO::SetInstance(mpssegpio);
+
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_DC, 4);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_RESET, 5);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_BACKLIGHT, 6);
+
+  st7789 = GEN_NEW DIOSPITFTDISPLAYST7789(240, 240);
+  if(!st7789)
+    {
+      st7789failed = true;
+      return false;
+    }
+
+  st7789->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_DC, DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_DC);
+  st7789->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_RESET, DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_RESET);
+  st7789->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_BACKLIGHT, DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_BACKLIGHT);
+
+  if(!st7789->Ini((XCHAR*)_L("C232HM-EDHSL-0"), 10))
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[ST7789] Ini failed."));
+      APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[ST7789] Ini failed."));
+      st7789failed = true;
+      return false;
+    }
+
+  st7789buffer = GEN_NEW XBYTE[st7789->GetSizeBuffer()];
+  if(!st7789buffer)
+    {
+      st7789failed = true;
+      return false;
+    }
+
+  st7789active = true;
+  st7789failed = false;
+  st7789frame  = 0;
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[ST7789] Ini OK. %d x %d."), st7789->GetWidth(), st7789->GetHeight());
+
+  return true;
+
+#else 
+
+  st7789failed = true;
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[ST7789] SPI MPSSE or ST7789 is not active."));
+  return false;
+#endif
+
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::End_ST7789()
+* @brief      Ends the ST7789 display test.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::End_ST7789()
+{
+  if(st7789)
+    {
+      if(st7789active) st7789->Clear(DIOSPITFTDISPLAYST7789_COLOR_BLACK);
+      st7789->End();
+      GEN_DELETE st7789;
+    }
+
+  if(st7789buffer) GEN_DELETE_ARRAY st7789buffer;
+
+  if(previousgpio) DIOGPIO::SetInstance(previousgpio);
+
+  if(mpssegpio) GEN_DELETE mpssegpio;
+
+  DIOMPSSE::DestroySharedIfIdle();
+
+  previousgpio = NULL;
+  mpssegpio    = NULL;
+  st7789       = NULL;
+  st7789buffer = NULL;
+  st7789active = false;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Draw_ST7789()
+* @brief      Draws the ST7789 test frame on the window and on the display.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Draw_ST7789()
+{
+  GRPVIEWPORT*      viewport = NULL;
+  GRP2DCANVAS*      canvas   = NULL;
+  int               scale    = 2;
+  int               originx  = 40;
+  int               originy  = 80;
+  int               width    = 240;
+  int               height   = 240;
+  int               box      = 0;
+
+  viewport = GetMainScreen()->GetViewport(0);
+  if(viewport) canvas = viewport->GetCanvas();
+  if(!canvas) return false;
+
+  canvas->Clear(&colorblack);
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, 30, (XCHAR*)_L("ST7789  C232HM-EDHSL-0"));
+
+  if(st7789failed || !st7789active || !st7789 || !st7789buffer)
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, 60, (XCHAR*)_L("ST7789 ini failed"));
+      return false;
+    }
+
+  width  = st7789->GetWidth();
+  height = st7789->GetHeight();
+  box    = st7789frame % (width - 24);
+
+  canvas->SetFillColor(&colorred);
+  canvas->Rectangle(originx, originy, originx + ((width / 3) * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorgreen);
+  canvas->Rectangle(originx + ((width / 3) * scale), originy, originx + (((width * 2) / 3) * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorblue);
+  canvas->Rectangle(originx + (((width * 2) / 3) * scale), originy, originx + (width * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorwhite);
+  canvas->Rectangle(originx + (box * scale), originy + (100 * scale), originx + ((box + 24) * scale), originy + (140 * scale), true);
+
+  for(int y=0; y<height; y++)
+    {
+      for(int x=0; x<width; x++)
+        {
+          GRP2DCOLOR_RGBA8* pixel = (GRP2DCOLOR_RGBA8*)canvas->GetPixel(originx + (x * scale) + (scale / 2), originy + (y * scale) + (scale / 2));
+          XBYTE             red   = pixel ? pixel->r : 0;
+          XBYTE             green = pixel ? pixel->g : 0;
+          XBYTE             blue  = pixel ? pixel->b : 0;
+          XWORD             rgb565 = (XWORD)(((red & 0xF8) << 8) | ((green & 0xFC) << 3) | (blue >> 3));
+          int               index  = ((y * width) + x) * 2;
+
+          st7789buffer[index]     = (XBYTE)(rgb565 >> 8);
+          st7789buffer[index + 1] = (XBYTE)(rgb565 & 0xFF);
+        }
+    }
+
+  if(!st7789->Update(st7789buffer))
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("ST7789 update failed"));
+      return false;
+    }
+
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("ESC closes the test"));
+
+  st7789frame++;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Test_SPI_TFTDisplayST7789(DEVTESTS_CANVAS2D* tests)
+* @brief      Runs the SPI TFT display ST7789 test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Test_SPI_TFTDisplayST7789(DEVTESTS_CANVAS2D* tests)
+{
+  if(!tests) return false;
+
+  return tests->Ini_ST7789();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Ini_ST7789V()
+* @brief      Initializes the ST7789V 2inch display on the MPSSE cable.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Ini_ST7789V()
+{
+#if defined(DIO_STREAMMPSSESPI_ACTIVE) && defined(DIO_STREAMSPI_TFTDISPLAY_ST7789_ACTIVE)
+
+  if(st7789vactive) return true;
+
+  if(DIOGPIO::GetIsInstanced()) previousgpio = &GEN_DIOGPIO;
+
+  mpssegpio = GEN_NEW DEVTESTS_CANVAS2D_MPSSEGPIO();
+  if(!mpssegpio) return false;
+
+  DIOGPIO::SetInstance(mpssegpio);
+
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_DC, 4);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_RESET, 5);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_BACKLIGHT, 6);
+
+  st7789v = GEN_NEW DIOSPITFTDISPLAYST7789(DIOSPITFTDISPLAYST7789_TFTWIDTH_240x320, DIOSPITFTDISPLAYST7789_TFTHEIGHT_240x320);
+  if(!st7789v)
+    {
+      st7789vfailed = true;
+      return false;
+    }
+
+  st7789v->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_DC, DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_DC);
+  st7789v->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_RESET, DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_RESET);
+  st7789v->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_BACKLIGHT, DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_BACKLIGHT);
+
+  if(!st7789v->Ini((XCHAR*)_L("C232HM-EDHSL-0"), 10))
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[ST7789V] Ini failed."));
+      APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[ST7789V] Ini failed."));
+      st7789vfailed = true;
+      return false;
+    }
+
+  if(!st7789v->SetRotation(DIODISPLAYDEVICE_ROTATION_90))
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[ST7789V] Rotation failed."));
+      APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[ST7789V] Rotation failed."));
+      st7789vfailed = true;
+      return false;
+    }
+
+  st7789vbuffer = GEN_NEW XBYTE[st7789v->GetSizeBuffer()];
+  if(!st7789vbuffer)
+    {
+      st7789vfailed = true;
+      return false;
+    }
+
+  st7789vactive = true;
+  st7789vfailed = false;
+  st7789vframe  = 0;
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[ST7789V] Ini OK. %d x %d."), st7789v->GetWidth(), st7789v->GetHeight());
+
+  return true;
+
+#else 
+
+  st7789vfailed = true;
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[ST7789V] SPI MPSSE or ST7789 is not active."));
+  return false;
+#endif
+
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::End_ST7789V()
+* @brief      Ends the ST7789V 2inch display test.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::End_ST7789V()
+{
+  if(st7789v)
+    {
+      if(st7789vactive) st7789v->Clear(DIOSPITFTDISPLAYST7789_COLOR_BLACK);
+      st7789v->End();
+      GEN_DELETE st7789v;
+    }
+
+  if(st7789vbuffer) GEN_DELETE_ARRAY st7789vbuffer;
+
+  if(previousgpio) DIOGPIO::SetInstance(previousgpio);
+
+  if(mpssegpio) GEN_DELETE mpssegpio;
+
+  DIOMPSSE::DestroySharedIfIdle();
+
+  previousgpio = NULL;
+  mpssegpio    = NULL;
+  st7789v      = NULL;
+  st7789vbuffer = NULL;
+  st7789vactive = false;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Draw_ST7789V()
+* @brief      Draws the ST7789V 2inch test frame on the window and on the display.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Draw_ST7789V()
+{
+  GRPVIEWPORT*      viewport = NULL;
+  GRP2DCANVAS*      canvas   = NULL;
+  int               scale    = 2;
+  int               originx  = 40;
+  int               originy  = 80;
+  int               width    = DIOSPITFTDISPLAYST7789_TFTHEIGHT_240x320;
+  int               height   = DIOSPITFTDISPLAYST7789_TFTWIDTH_240x320;
+  int               box      = 0;
+
+  viewport = GetMainScreen()->GetViewport(0);
+  if(viewport) canvas = viewport->GetCanvas();
+  if(!canvas) return false;
+
+  canvas->Clear(&colorblack);
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, 30, (XCHAR*)_L("ST7789V 2inch 320x240  C232HM-EDHSL-0"));
+
+  if(st7789vfailed || !st7789vactive || !st7789v || !st7789vbuffer)
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, 60, (XCHAR*)_L("ST7789V ini failed"));
+      return false;
+    }
+
+  width  = st7789v->GetWidth();
+  height = st7789v->GetHeight();
+  box    = st7789vframe % (width - 24);
+
+  canvas->SetFillColor(&colorred);
+  canvas->Rectangle(originx, originy, originx + ((width / 3) * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorgreen);
+  canvas->Rectangle(originx + ((width / 3) * scale), originy, originx + (((width * 2) / 3) * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorblue);
+  canvas->Rectangle(originx + (((width * 2) / 3) * scale), originy, originx + (width * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorwhite);
+  canvas->Rectangle(originx + (box * scale), originy + (100 * scale), originx + ((box + 24) * scale), originy + (140 * scale), true);
+
+  for(int y=0; y<height; y++)
+    {
+      for(int x=0; x<width; x++)
+        {
+          GRP2DCOLOR_RGBA8* pixel = (GRP2DCOLOR_RGBA8*)canvas->GetPixel(originx + (x * scale) + (scale / 2), originy + (y * scale) + (scale / 2));
+          XBYTE             red   = pixel ? pixel->r : 0;
+          XBYTE             green = pixel ? pixel->g : 0;
+          XBYTE             blue  = pixel ? pixel->b : 0;
+          XWORD             rgb565 = (XWORD)(((red & 0xF8) << 8) | ((green & 0xFC) << 3) | (blue >> 3));
+          int               index  = ((y * width) + x) * 2;
+
+          st7789vbuffer[index]     = (XBYTE)(rgb565 >> 8);
+          st7789vbuffer[index + 1] = (XBYTE)(rgb565 & 0xFF);
+        }
+    }
+
+  if(!st7789v->Update(st7789vbuffer))
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("ST7789V update failed"));
+      return false;
+    }
+
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("ESC closes the test"));
+
+  st7789vframe++;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Test_SPI_TFTDisplayST7789V(DEVTESTS_CANVAS2D* tests)
+* @brief      Runs the SPI TFT display ST7789V 2inch test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Test_SPI_TFTDisplayST7789V(DEVTESTS_CANVAS2D* tests)
+{
+  if(!tests) return false;
+
+  return tests->Ini_ST7789V();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Ini_SSD1681()
+* @brief      Initializes the SSD1681 1.54inch e-Paper display on the MPSSE cable.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Ini_SSD1681()
+{
+#if defined(DIO_STREAMMPSSESPI_ACTIVE) && defined(DIO_STREAMSPI_EPAPERDISPLAY_SSD1681_ACTIVE)
+
+  if(ssd1681active) return true;
+
+  if(DIOGPIO::GetIsInstanced()) previousgpio = &GEN_DIOGPIO;
+
+  mpssegpio = GEN_NEW DEVTESTS_CANVAS2D_MPSSEGPIO();
+  if(!mpssegpio) return false;
+
+  DIOGPIO::SetInstance(mpssegpio);
+
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_DC, 4);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_RESET, 5);
+  mpssegpio->GPIOEntry_CreateByPin(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_BUSY, 6);
+
+  ssd1681 = GEN_NEW DIOSPIEPAPERDISPLAYSSD1681(DIOSPIEPAPERDISPLAYSSD1681_WIDTH, DIOSPIEPAPERDISPLAYSSD1681_HEIGHT);
+  if(!ssd1681)
+    {
+      ssd1681failed = true;
+      return false;
+    }
+
+  ssd1681->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_DC, DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_DC);
+  ssd1681->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_RESET, DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_RESET);
+  ssd1681->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_BUSY, DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_BUSY);
+
+  {
+    XTIMER timer;
+    bool   busy = false;
+
+    timer.Reset();
+
+    if(!ssd1681->Ini((XCHAR*)_L("C232HM-EDHSL-0"), 10))
+      {
+        XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[SSD1681] Ini failed."));
+        APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Ini failed after %d ms."), (int)timer.GetMeasureMilliSeconds());
+        ssd1681failed = true;
+        return false;
+      }
+
+    busy = GEN_DIOGPIO.GetValue(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_BUSY);
+    APPFLOW_LOG_ENTRY(XLOGLEVEL_INFO, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Ini OK in %d ms. BUSY=%d DC=%d RST=%d. ResetLow=%d ResetBUSY=%d InitBUSY=%d HighSamples=%d."), (int)timer.GetMeasureMilliSeconds(), busy ? 1 : 0, GEN_DIOGPIO.GetValue(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_DC) ? 1 : 0, GEN_DIOGPIO.GetValue(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_RESET) ? 1 : 0, ssd1681->GetResetWentLow() ? 1 : 0, ssd1681->GetBusyRoseOnReset() ? 1 : 0, ssd1681->GetBusyRoseOnInit() ? 1 : 0, ssd1681->GetBusyHighSamples());
+  }
+
+  ssd1681buffer = GEN_NEW XBYTE[ssd1681->GetSizeBuffer()];
+  if(!ssd1681buffer)
+    {
+      ssd1681failed = true;
+      return false;
+    }
+
+  ssd1681active = true;
+  ssd1681failed = false;
+  ssd1681shown  = false;
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[SSD1681] Ini OK. %d x %d."), ssd1681->GetWidth(), ssd1681->GetHeight());
+
+  return true;
+
+#else
+
+  ssd1681failed = true;
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("[SSD1681] SPI MPSSE or SSD1681 is not active."));
+  return false;
+#endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::End_SSD1681()
+* @brief      Ends the SSD1681 1.54inch e-Paper display test.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::End_SSD1681()
+{
+  if(ssd1681)
+    {
+      ssd1681->End();
+      GEN_DELETE ssd1681;
+    }
+
+  if(ssd1681buffer) GEN_DELETE_ARRAY ssd1681buffer;
+
+  if(previousgpio) DIOGPIO::SetInstance(previousgpio);
+
+  if(mpssegpio) GEN_DELETE mpssegpio;
+
+  DIOMPSSE::DestroySharedIfIdle();
+
+  previousgpio  = NULL;
+  mpssegpio     = NULL;
+  ssd1681       = NULL;
+  ssd1681buffer = NULL;
+  ssd1681active = false;
+  ssd1681shown  = false;
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Draw_SSD1681()
+* @brief      Draws the SSD1681 1.54inch e-Paper test frame on the window and on the display.
+* @ingroup    TESTS
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Draw_SSD1681()
+{
+  GRPVIEWPORT*      viewport = NULL;
+  GRP2DCANVAS*      canvas   = NULL;
+  int               scale    = 2;
+  int               originx  = 40;
+  int               originy  = 80;
+  int               width    = DIOSPIEPAPERDISPLAYSSD1681_WIDTH;
+  int               height   = DIOSPIEPAPERDISPLAYSSD1681_HEIGHT;
+  int               bytesperrow;
+
+  viewport = GetMainScreen()->GetViewport(0);
+  if(viewport) canvas = viewport->GetCanvas();
+  if(!canvas) return false;
+
+  canvas->Clear(&colorblack);
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, 30, (XCHAR*)_L("SSD1681 1.54 e-Paper 200x200  C232HM-EDHSL-0"));
+
+  if(ssd1681failed || !ssd1681active || !ssd1681 || !ssd1681buffer)
+    {
+      canvas->RasterFont_SetColor(&colorred);
+      canvas->RasterFont_Printf(40, 60, (XCHAR*)_L("SSD1681 ini failed"));
+      return false;
+    }
+
+  width  = ssd1681->GetWidth();
+  height = ssd1681->GetHeight();
+  bytesperrow = (width + 7) / 8;
+
+  canvas->SetFillColor(&colorblack);
+  canvas->Rectangle(originx, originy, originx + (width * scale), originy + (height * scale), true);
+  canvas->SetFillColor(&colorwhite);
+  canvas->Rectangle(originx, originy, originx + (width * scale), originy + (4 * scale), true);
+  canvas->Rectangle(originx, originy + ((height - 4) * scale), originx + (width * scale), originy + (height * scale), true);
+  canvas->Rectangle(originx, originy, originx + (4 * scale), originy + (height * scale), true);
+  canvas->Rectangle(originx + ((width - 4) * scale), originy, originx + (width * scale), originy + (height * scale), true);
+  canvas->Rectangle(originx + (16 * scale), originy + (16 * scale), originx + (48 * scale), originy + (48 * scale), true);
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(originx + (60 * scale), originy + (24 * scale), (XCHAR*)_L("SSD1681"));
+  canvas->RasterFont_Printf(originx + (60 * scale), originy + (48 * scale), (XCHAR*)_L("200x200"));
+
+  if(!ssd1681shown)
+    {
+      memset(ssd1681buffer, 0xFF, ssd1681->GetSizeBuffer());
+
+      for(int y=0; y<height; y++)
+        {
+          for(int x=0; x<width; x++)
+            {
+              GRP2DCOLOR_RGBA8* pixel = (GRP2DCOLOR_RGBA8*)canvas->GetPixel(originx + (x * scale) + (scale / 2), originy + (y * scale) + (scale / 2));
+              int               level = pixel ? ((int)pixel->r + (int)pixel->g + (int)pixel->b) : 765;
+              int               index = (y * bytesperrow) + (x / 8);
+              XBYTE             mask  = (XBYTE)(0x80 >> (x % 8));
+
+              if(level < 384) ssd1681buffer[index] &= (XBYTE)~mask;
+               else           ssd1681buffer[index] |= mask;
+            }
+        }
+
+      {
+        XTIMER timer;
+
+        timer.Reset();
+
+        if(!ssd1681->Update(ssd1681buffer))
+          {
+            APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Update failed after %d ms. BUSY=%d."), (int)timer.GetMeasureMilliSeconds(), GEN_DIOGPIO.GetValue(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_BUSY) ? 1 : 0);
+
+            timer.Reset();
+            if(ssd1681->Restart((XBYTE)DIOSTREAMSPI_MODE_3) && ssd1681->Update(ssd1681buffer))
+              {
+                APPFLOW_LOG_ENTRY(XLOGLEVEL_INFO, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Mode 3 update OK in %d ms. ResetBUSY=%d InitBUSY=%d HighSamples=%d."), (int)timer.GetMeasureMilliSeconds(), ssd1681->GetBusyRoseOnReset() ? 1 : 0, ssd1681->GetBusyRoseOnInit() ? 1 : 0, ssd1681->GetBusyHighSamples());
+              }
+             else
+              {
+                APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Mode 3 update failed after %d ms. BUSY=%d ResetBUSY=%d InitBUSY=%d HighSamples=%d."), (int)timer.GetMeasureMilliSeconds(), GEN_DIOGPIO.GetValue(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_BUSY) ? 1 : 0, ssd1681->GetBusyRoseOnReset() ? 1 : 0, ssd1681->GetBusyRoseOnInit() ? 1 : 0, ssd1681->GetBusyHighSamples());
+
+                timer.Reset();
+                if(ssd1681->UpdateLegacy(ssd1681buffer))
+                  {
+                    APPFLOW_LOG_ENTRY(XLOGLEVEL_INFO, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Legacy update OK in %d ms."), (int)timer.GetMeasureMilliSeconds());
+                  }
+                 else
+                  {
+                    APPFLOW_LOG_ENTRY(XLOGLEVEL_ERROR, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Legacy update failed after %d ms. BUSY=%d."), (int)timer.GetMeasureMilliSeconds(), GEN_DIOGPIO.GetValue(DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_BUSY) ? 1 : 0);
+                    ssd1681shown = true;
+                    canvas->RasterFont_SetColor(&colorred);
+                    canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("SSD1681 update failed"));
+                    return false;
+                  }
+              }
+          }
+
+        APPFLOW_LOG_ENTRY(XLOGLEVEL_INFO, APPFLOW_CFG_LOG_SECTIONID_STATUSAPP, false, _L("[SSD1681] Update OK in %d ms."), (int)timer.GetMeasureMilliSeconds());
+      }
+
+      ssd1681shown = true;
+    }
+
+  canvas->RasterFont_SetColor(&colorwhite);
+  canvas->RasterFont_Printf(40, originy + (height * scale) + 20, (XCHAR*)_L("ESC closes the test"));
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CANVAS2D::Test_SPI_EPAPERDisplaySSD1681(DEVTESTS_CANVAS2D* tests)
+* @brief      Runs the SPI e-Paper display SSD1681 1.54inch test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CANVAS2D::Test_SPI_EPAPERDisplaySSD1681(DEVTESTS_CANVAS2D* tests)
+{
+  if(!tests) return false;
+
+  return tests->Ini_SSD1681();
 }
 
 
@@ -1028,6 +2158,38 @@ void DEVTESTS_CANVAS2D::Clean()
   cursor                      = NULL;
 
   backgroundbmp               = NULL;
+
+  previousgpio                = NULL;
+  mpssegpio                   = NULL;
+  ssd1331                     = NULL;
+  ssd1331buffer               = NULL;
+  ssd1331frame                = 0;
+  ssd1331active               = false;
+  ssd1331failed               = false;
+
+  ssd1306                     = NULL;
+  ssd1306buffer               = NULL;
+  ssd1306frame                = 0;
+  ssd1306active               = false;
+  ssd1306failed               = false;
+
+  st7789                      = NULL;
+  st7789buffer                = NULL;
+  st7789frame                 = 0;
+  st7789active                = false;
+  st7789failed                = false;
+
+  st7789v                     = NULL;
+  st7789vbuffer               = NULL;
+  st7789vframe                = 0;
+  st7789vactive               = false;
+  st7789vfailed               = false;
+
+  ssd1681                     = NULL;
+  ssd1681buffer               = NULL;
+  ssd1681active               = false;
+  ssd1681failed               = false;
+  ssd1681shown                = false;
 }
 
 

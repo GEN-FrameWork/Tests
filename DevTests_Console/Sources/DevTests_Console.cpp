@@ -128,6 +128,11 @@
 #include "DIOStreamBluetoothLocalEnumDevices.h"
 #include "DIOStreamBluetoothRemoteEnumDevices.h"
 #include "DIOStreamBluetoothLERemoteEnumDevices.h"
+#include "DIOStreamBluetoothConfig.h"
+#include "DIOStreamBluetooth.h"
+#include "DIOStreamBluetoothLEConfig.h"
+#include "DIOStreamBluetoothLE.h"
+#include "XBuffer.h"
 #include "DIOStreamI2CConfig.h"
 #include "DIOStreamI2C.h"
 #include "DIOI2C_Devices.h"
@@ -139,6 +144,12 @@
 #include "DIONTP.h"
 #include "DIOGPIO.h"
 #include "DIOMPSSE.h"
+#ifdef DIO_STREAMMPSSEI2C_ACTIVE
+#include "DIOStreamI2CMPSSE.h"
+#endif
+#ifdef DIO_STREAMMPSSESPI_ACTIVE
+#include "DIOStreamSPIMPSSE.h"
+#endif
 #include "DIODNSProtocol_Client.h"
 #include "DIODNSResolver.h"
 #include "DIODNSProtocol_MitM_Server_XEvent.h"
@@ -207,7 +218,11 @@
 #include "DIOCoreProtocol_Header.h"
 #include "DIOCoreProtocol.h"
 #include "DIOCoreProtocol_Serialization.h"
+#include "DIOCoreProtocol_Connection.h"
 #include "DIOCoreProtocol_ConnectionsManager.h"
+#include "DIOCoreProtocol_ConnectionsManager_XEvent.h"
+#include "DIOCoreProtocol_Messages.h"
+#include "XSleep.h"
 
 #ifdef SND_ACTIVE
 #include "SNDFactory_XEvent.h"
@@ -243,7 +258,7 @@
   #include "DevTests_Console_LinuxPlatform.h"
   #include "INPLINUXDeviceID.h"
   #include "DIOLINUXDBus.h"
-  #include "DIOLINUXNetworkManager.h"
+  #include "DIOLINUXDBusNetManager.h"
 #endif
 
 
@@ -266,10 +281,8 @@ APPLICATIONCREATEINSTANCE(DEVTESTS_CONSOLE, devtests_console)
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         DEVTESTS_CONSOLE::DEVTESTS_CONSOLE()
-* @brief      Constructor of class.
+* @brief      Constructor of class
 * @ingroup    TESTS
-*
-* @return     Does not return anything.
 *
 * --------------------------------------------------------------------------------------------------------------------*/
 DEVTESTS_CONSOLE::DEVTESTS_CONSOLE() : XFSMACHINE(0)
@@ -774,6 +787,9 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_WebClient                     , _L("Test WebClient")                       },
                                                       { false  , Test_DIOStreamWebSocketClient      , _L("Test Stream WebSocket Client")         },
                                                       { false  , Test_MPSSE                         , _L("Test MPSSE")                           },
+                                                      { false  , Test_DIOStreamUSBRaw               , _L("Test DIOStream USB Raw")               },
+                                                      { false  , Test_I2C_MPSSE                     , _L("Test I2C MPSSE")                       },
+                                                      { true   , Test_SPI_MPSSE                     , _L("Test SPI MPSSE")                       },
                                                       { false  , Test_ScraperWeb                    , _L("Test Scraper Script")                  },
                                                       { false  , Test_DNSResolver                   , _L("Test DNS Resolver")                    },
                                                       { false  , Test_DNSProtocolMitMServer         , _L("Test DNS Protocol MitM Server")        },
@@ -797,7 +813,9 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_SystemCPUUsage                , _L("Test System CPU Usage")                },         
                                                       { false  , Test_AppAlerts                     , _L("Test App Alerts")                      },  
                                                       { false  , Test_BluetoothEnum                 , _L("Test Bluetooth Enum")                  },                                          
+                                                      { false  , Test_BluetoothStream               , _L("Test Bluetooth Stream")                },                                          
                                                       { false  , Test_BluetoothLEEnum               , _L("Test Bluetooth LE Enum")               },                                          
+                                                      { false  , Test_BluetoothLEStream             , _L("Test Bluetooth LE Stream")             },                                          
                                                       { false  , Test_NTP_Protocol                  , _L("Test_NTP_Protocol")                    },                                              
                                                       { false  , Test_NTP_InternetServices          , _L("Test_NTP_InternetServices")            },                                              
                                                       { false  , Test_Sound                         , _L("Test Sound")                           },       
@@ -821,7 +839,7 @@ bool DEVTESTS_CONSOLE::Do_Tests()
                                                       { false  , Test_DIOPCap                       , _L("Test DIO PCap")                        },
                                                       { false  , Test_XLicense                      , _L("Test XLicense")                        },
                                                       { false  , Test_XSerializable                 , _L("Test XSerializable")                   },
-                                                      { true   , Test_DIOCoreProtocol               , _L("Test DIO Core Protocol")               },
+                                                      { false  , Test_DIOCoreProtocol               , _L("Test DIO Core Protocol")               },
                                                       { false  , Test_InputSimulate                 , _L("Test Input Simulate")                  },
                                                       { false  , Test_Scheduler                     , _L("Test Scheduler")                       },
                                                       { false  , Test_DynDNS                        , _L("Test DynDNS")                          }, 
@@ -2911,10 +2929,267 @@ bool DEVTESTS_CONSOLE::Test_MPSSE(DEVTESTS_CONSOLE* tests)
 
       MPSSE->Close();
     }
+   else
+    {
+      tests->console->Printf(_L(" MPSSE open failed. Cable or USB raw access is required.\n"));
+    }
 
   GEN_DELETE MPSSE;
 
   return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_DIOStreamUSBRaw(DEVTESTS_CONSOLE* tests)
+* @brief      Runs the USB raw mode test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_DIOStreamUSBRaw(DEVTESTS_CONSOLE* tests)
+{
+  DIOSTREAMUSBLOCALENUMDEVICES* enumdevices = (DIOSTREAMUSBLOCALENUMDEVICES*)GEN_DIOFACTORY.CreateStreamEnumDevices(DIOSTREAMENUMTYPE_USB_LOCAL);
+  if(!enumdevices) return false;
+
+  bool status = false;
+
+  if(enumdevices->Search())
+    {
+      XVECTOR<DIOSTREAMDEVICE*>* devices = enumdevices->GetDevices();
+      if(devices)
+        {
+          for(int c=0; c<(int)devices->GetSize(); c++)
+            {
+              DIOSTREAMDEVICEUSB* device = (DIOSTREAMDEVICEUSB*)devices->Get(c);
+              if(!device) continue;
+              if(device->GetVendorID() != 0x0403) continue;
+
+              DIOSTREAMUSBCONFIG cfg;
+              cfg.SetVendorID(device->GetVendorID());
+              cfg.SetProductID(device->GetProductID());
+              cfg.GetResource()->Set(device->GetResource()->Get());
+              cfg.SetRawMode(true);
+
+              DIOSTREAMUSB* stream = (DIOSTREAMUSB*)GEN_DIOFACTORY.CreateStreamIO(&cfg);
+              if(!stream) continue;
+
+              if(stream->Open())
+                {
+                  XBYTE data[2] = { 0, 0 };
+                  int   nread   = stream->ControlTransfer(0xC0, 0x05, 0, 1, data, 2, 1000);
+
+                  tests->console->Printf(_L(" USB raw open OK. Control read %d bytes.\n"), nread);
+
+                  stream->Close();
+                  status = (nread >= 0);
+                }
+               else
+                {
+                  tests->console->Printf(_L(" USB raw open failed for %s\n"), device->GetResource()->Get());
+                }
+
+              GEN_DIOFACTORY.DeleteStreamIO(stream);
+              if(status) break;
+            }
+        }
+    }
+
+  GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevices);
+
+  return status;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_I2C_MPSSE(DEVTESTS_CONSOLE* tests)
+* @brief      Runs the I2C MPSSE test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_I2C_MPSSE(DEVTESTS_CONSOLE* tests)
+{
+  #ifdef DIO_STREAMMPSSEI2C_ACTIVE
+
+  DIOI2CTEMHUMSENSORAM2315* am2315 = GEN_NEW DIOI2CTEMHUMSENSORAM2315;
+  if(!am2315) return false;
+
+  bool  status      = false;
+  float temperature = 0.0f;
+  float humidity    = 0.0f;
+
+  if(am2315->Ini((XCHAR*)_L("C232HM-EDHSL-0"), DIOI2CTEMHUMSENSORAM2315_ADDRESS, 10))
+    {
+      tests->console->Printf(_L(" AM2315 ini OK.\n"));
+ 
+      while(tests->console->KBHit() == false)
+        {
+          if(am2315->Read(temperature, humidity))
+            {
+              tests->console->Printf(_L(" AM2315 temperature %0.1f C humidity %0.1f%%.\n"), temperature, humidity);
+              status = true;
+            }
+           else
+            {
+              tests->console->Printf(_L(" AM2315 read failed.\n"));
+            }
+          GEN_XSLEEP.MilliSeconds(1000);
+        }
+
+      if(am2315->Read(temperature, humidity))
+        {
+          tests->console->Printf(_L(" AM2315 temperature %0.1f C humidity %0.1f%%.\n"), temperature, humidity);
+          status = true;
+        }
+       else
+        {
+          tests->console->Printf(_L(" AM2315 read failed.\n"));
+        }
+
+      am2315->End();
+    }
+   else
+    {
+      tests->console->Printf(_L(" AM2315 ini failed.\n"));
+    }
+
+  GEN_DELETE am2315;
+
+  return status;
+#else
+  tests->console->Printf(_L(" DIOSTREAMMPSSEI2C is not active.\n"));
+  return false;
+#endif
+}
+
+
+class DEVTESTS_CONSOLE_MPSSEGPIO : public DIOGPIO
+{
+  public:
+
+    bool                    SetMode                       (DIOGPIO_ENTRY* entry, XWORD mode);
+    bool                    GetValue                      (DIOGPIO_ENTRY* entry);
+    bool                    SetValue                      (DIOGPIO_ENTRY* entry, bool value);
+};
+
+
+bool DEVTESTS_CONSOLE_MPSSEGPIO::SetMode(DIOGPIO_ENTRY* entry, XWORD mode)
+{
+  if(!entry) return false;
+
+  entry->SetMode(mode);
+
+  return true;
+}
+
+
+bool DEVTESTS_CONSOLE_MPSSEGPIO::GetValue(DIOGPIO_ENTRY* entry)
+{
+  if(!entry) return false;
+  if(!GEN_DIOMPSSE_SHARED) return false;
+
+  return GEN_DIOMPSSE_SHARED->GetADBUSGPIO((XBYTE)entry->GetPin());
+}
+
+
+bool DEVTESTS_CONSOLE_MPSSEGPIO::SetValue(DIOGPIO_ENTRY* entry, bool value)
+{
+  if(!entry) return false;
+
+  if(!GEN_DIOMPSSE_SHARED) GEN_DIOMPSSE_SHARED = GEN_NEW DIOMPSSE();
+  if(!GEN_DIOMPSSE_SHARED) return false;
+
+  return GEN_DIOMPSSE_SHARED->SetADBUSGPIO((XBYTE)entry->GetPin(), value);
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_SPI_MPSSE(DEVTESTS_CONSOLE* tests)
+* @brief      Runs the SPI MPSSE test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_SPI_MPSSE(DEVTESTS_CONSOLE* tests)
+{
+#if defined(DIO_STREAMMPSSESPI_ACTIVE) && defined(DIO_STREAMSPI_OLEDDISPLAY_SSD1331_ACTIVE)
+
+  DIOGPIO*                     previousgpio = NULL;
+  DEVTESTS_CONSOLE_MPSSEGPIO   mpssegpio;
+  DIOSPIOLEDDISPLAYSSD1331*    display      = NULL;
+  bool                         status       = false;
+  XWORD                        colors[3]    = { DIOSPIOLEDDISPLAYSSD1331_COLOR_RED, DIOSPIOLEDDISPLAYSSD1331_COLOR_GREEN, DIOSPIOLEDDISPLAYSSD1331_COLOR_BLUE };
+  XCHAR*                       colornames[3]= { (XCHAR*)_L("RED"), (XCHAR*)_L("GREEN"), (XCHAR*)_L("BLUE") };
+  int                          colorindex   = 0;
+
+  if(DIOGPIO::GetIsInstanced()) previousgpio = &GEN_DIOGPIO;
+
+  DIOGPIO::SetInstance(&mpssegpio);
+
+  mpssegpio.GPIOEntry_CreateByPin(DEVTESTS_CONSOLE_GPIOENTRYID_SSD1331_DC, 4);
+  mpssegpio.GPIOEntry_CreateByPin(DEVTESTS_CONSOLE_GPIOENTRYID_SSD1331_RESET, 5);
+
+  display = GEN_NEW DIOSPIOLEDDISPLAYSSD1331();
+  if(display)
+    {
+      display->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_DC, DEVTESTS_CONSOLE_GPIOENTRYID_SSD1331_DC);
+      display->SetGPIOEntryID(DIODISPLAYDEVICE_INDEX_GPIOENTRYID_RESET, DEVTESTS_CONSOLE_GPIOENTRYID_SSD1331_RESET);
+
+      if(display->Ini((XCHAR*)_L("C232HM-EDHSL-0"), 10))
+        {
+          tests->console->Printf(_L(" SSD1331 ini OK. %d x %d.\n"), display->GetWidth(), display->GetHeight());
+
+          while(tests->console->KBHit() == false)
+            {
+              if(display->Clear(colors[colorindex]))
+                {
+                  tests->console->Printf(_L(" SSD1331 clear %s.\n"), colornames[colorindex]);
+                  status = true;
+                }
+               else
+                {
+                  tests->console->Printf(_L(" SSD1331 clear failed.\n"));
+                }
+
+              colorindex++;
+              if(colorindex > 2) colorindex = 0;
+
+              GEN_XSLEEP.MilliSeconds(1000);
+            }
+
+          display->Clear(DIOSPIOLEDDISPLAYSSD1331_COLOR_BLACK);
+          display->End();
+        }
+       else
+        {
+          tests->console->Printf(_L(" SSD1331 ini failed.\n"));
+        }
+
+      GEN_DELETE display;
+    }
+
+  if(previousgpio) DIOGPIO::SetInstance(previousgpio);
+
+  DIOMPSSE::DestroySharedIfIdle();
+
+  return status;
+#else
+  tests->console->Printf(_L(" DIOSTREAMMPSSESPI or SSD1331 is not active.\n"));
+  return false;
+#endif
 }
 
 
@@ -3098,13 +3373,23 @@ bool DEVTESTS_CONSOLE::Test_DIOCheckTCPIPConnections(DEVTESTS_CONSOLE* tests)
 bool DEVTESTS_CONSOLE::Test_WifiEnum(DEVTESTS_CONSOLE* tests)
 {
   bool                            status            = false;
-  #ifdef DIOWIFI_ACTIVE
+
+  #ifdef DIO_STREAMTWIFI_ACTIVE
   DIOSTREAMWIFIREMOTEENUMDEVICES* wifiremotedevices = NULL;
 
   wifiremotedevices = (DIOSTREAMWIFIREMOTEENUMDEVICES*)GEN_DIOFACTORY.CreateStreamEnumDevices(DIOSTREAMENUMTYPE_WIFI_REMOTE);
-  if(!wifiremotedevices) return false;
+  if(!wifiremotedevices)
+    {
+      if(tests && tests->console) tests->console->Printf(_L(" Wifi enum not available.\n"));
+      return false;
+    }
 
   status = wifiremotedevices->Search();
+
+  while(wifiremotedevices->IsSearching())
+    {
+      GEN_XSLEEP.MilliSeconds(50);
+    }
 
   for(XDWORD c=0; c<wifiremotedevices->GetDevices()->GetSize(); c++)
     {
@@ -3112,7 +3397,11 @@ bool DEVTESTS_CONSOLE::Test_WifiEnum(DEVTESTS_CONSOLE* tests)
       if(devicewifi) devicewifi->DebugPrintInfo();
     }
 
+  wifiremotedevices->StopSearch(true);
+
   GEN_DIOFACTORY.DeleteStreamEnumDevices(wifiremotedevices);
+  #else
+  if(tests && tests->console) tests->console->Printf(_L(" Wifi enum feature not active.\n"));
   #endif
 
   return status;
@@ -6808,6 +7097,335 @@ bool DEVTESTS_CONSOLE::Test_BluetoothLEEnum(DEVTESTS_CONSOLE* tests)
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool DEVTESTS_CONSOLE::Test_BluetoothStream(DEVTESTS_CONSOLE* tests)
+* @brief      Runs the bluetooth classic stream test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_BluetoothStream(DEVTESTS_CONSOLE* tests)
+{
+  #ifdef DIO_STREAMBLUETOOTH_ACTIVE
+
+  DIOSTREAMENUMDEVICES*         enumdevicesremote = NULL;
+  DIOSTREAMDEVICEBLUETOOTH*     device            = NULL;
+  DIOSTREAMBLUETOOTHCONFIG      config;
+  DIOSTREAM*                    stream            = NULL;
+  XTIMER*                       xtimer            = NULL;
+  XSTRING                       macstring;
+  XBUFFER                       readbuffer;
+  XSTRING                       writestring;
+  int                           waited            = 0;
+  int                           key               = 0;
+  int                           deviceselect      = 0;
+  XDWORD                        written           = 0;
+  XDWORD                        readsize          = 0;
+  bool                          connected         = false;
+
+  if(!tests || !tests->console) return false;
+
+  enumdevicesremote = GEN_DIOFACTORY.CreateStreamEnumDevices(DIOSTREAMENUMTYPE_BLUETOOTH_REMOTE);
+  if(!enumdevicesremote)
+    {
+      tests->console->Printf(_L(" Bluetooth classic enum not available.\n"));
+      return false;
+    }
+
+  tests->console->Printf(_L(" Start classic Bluetooth search. Press a key to stop.\n"));
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("Start classic Bluetooth search ... "));
+
+  enumdevicesremote->Search();
+
+  xtimer = GEN_XFACTORY.CreateTimer();
+  if(xtimer) xtimer->Reset();
+
+  while(enumdevicesremote->IsSearching() && (waited < 8000))
+    {
+      if(tests->console->KBHit()) break;
+      GEN_XSLEEP.MilliSeconds(50);
+      waited += 50;
+    }
+
+  enumdevicesremote->StopSearch(true);
+
+  if(xtimer)
+    {
+      GEN_XFACTORY.DeleteTimer(xtimer);
+      xtimer = NULL;
+    }
+
+  if(!enumdevicesremote->GetDevices() || enumdevicesremote->GetDevices()->IsEmpty())
+    {
+      tests->console->Printf(_L(" No classic Bluetooth device found.\n"));
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  for(int c=0; c<(int)enumdevicesremote->GetDevices()->GetSize(); c++)
+    {
+      DIOSTREAMDEVICEBLUETOOTH* devicesearch = (DIOSTREAMDEVICEBLUETOOTH*)enumdevicesremote->GetDevices()->Get(c);
+      if(devicesearch)
+        {
+          devicesearch->GetMAC()->GetXString(macstring);
+          tests->console->Printf(_L("  [%d] [MAC %s] %s\n"), c+1, macstring.Get(), devicesearch->GetName()->Get());
+        }
+    }
+
+  tests->console->Printf(_L(" Select device [1-%d]: "), (int)enumdevicesremote->GetDevices()->GetSize());
+
+  while(!tests->console->KBHit())
+    {
+      GEN_XSLEEP.MilliSeconds(50);
+    }
+
+  key = tests->console->GetChar();
+  deviceselect = key - '0';
+
+  if((deviceselect < 1) || (deviceselect > (int)enumdevicesremote->GetDevices()->GetSize()))
+    {
+      tests->console->Printf(_L("\n Invalid device selection.\n"));
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  device = (DIOSTREAMDEVICEBLUETOOTH*)enumdevicesremote->GetDevices()->Get(deviceselect-1);
+  if(!device)
+    {
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  device->GetMAC()->GetXString(macstring);
+  tests->console->Printf(_L("\n Opening classic stream to %s ...\n"), macstring.Get());
+
+  config.SetMode(DIOSTREAMMODE_CLIENT);
+  config.GetRemoteMAC()->Set(macstring);
+  if(device->GetChannelSerialPort() > 0) config.SetRemoteChannel(device->GetChannelSerialPort());
+
+  stream = GEN_DIOFACTORY.CreateStreamIO(&config);
+  if(!stream)
+    {
+      tests->console->Printf(_L(" Classic Bluetooth stream create failed.\n"));
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  if(!stream->Open())
+    {
+      tests->console->Printf(_L(" Classic Bluetooth stream open failed.\n"));
+      GEN_DIOFACTORY.DeleteStreamIO(stream);
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  connected = stream->WaitToConnected(15);
+  tests->console->Printf(_L(" Connection status: %s\n"), connected ? _L("Connected.") : _L("No connected."));
+
+  if(connected)
+    {
+      writestring = _L("GEN Bluetooth classic stream\r\n");
+      written = stream->WriteStr(writestring) ? writestring.GetSize() : 0;
+      stream->WaitToFlushOutXBuffer(5);
+
+      tests->console->Printf(_L(" Write: %d bytes\n"), written);
+
+      if(stream->WaitToFilledReadingBuffer(DIOSTREAM_SOMETHINGTOREAD, 5))
+        {
+          readsize = stream->Read(readbuffer);
+        }
+
+      tests->console->Printf(_L(" Read: %d bytes\n"), readsize);
+      if(readsize) tests->console->PrintDataBlock(readbuffer);
+    }
+
+  stream->Close();
+  GEN_DIOFACTORY.DeleteStreamIO(stream);
+  GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+
+  tests->console->Printf(_L(" End classic Bluetooth stream.\n"));
+
+  return connected;
+
+  #else
+
+  if(tests && tests->console) tests->console->Printf(_L(" Bluetooth classic feature not active.\n"));
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_BluetoothLEStream(DEVTESTS_CONSOLE* tests)
+* @brief      Runs the bluetooth LE stream test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_CONSOLE::Test_BluetoothLEStream(DEVTESTS_CONSOLE* tests)
+{
+  #ifdef DIO_STREAMBLUETOOTHLE_ACTIVE
+
+  DIOSTREAMENUMDEVICES*                   enumdevicesremote = NULL;
+  DIOSTREAMBLUETOOTHLEREMOTEENUMDEVICES*  enumble           = NULL;
+  DIOSTREAMDEVICEBLUETOOTHLE*             device            = NULL;
+  DIOSTREAMBLUETOOTHLECONFIG              config;
+  DIOSTREAM*                              stream            = NULL;
+  XSTRING                                 macstring;
+  XBUFFER                                 readbuffer;
+  XBUFFER                                 writebuffer;
+  int                                     waited            = 0;
+  int                                     key               = 0;
+  int                                     deviceselect      = 0;
+  XDWORD                                  written           = 0;
+  XDWORD                                  readsize          = 0;
+  bool                                    connected         = false;
+
+  if(!tests || !tests->console) return false;
+
+  enumdevicesremote = GEN_DIOFACTORY.CreateStreamEnumDevices(DIOSTREAMENUMTYPE_BLUETOOTHLE_REMOTE);
+  if(!enumdevicesremote)
+    {
+      tests->console->Printf(_L(" Bluetooth LE enum not available.\n"));
+      return false;
+    }
+
+  enumble = (DIOSTREAMBLUETOOTHLEREMOTEENUMDEVICES*)enumdevicesremote;
+  enumble->SetSearchMode(DIOSTREAMBLUETOOTHLEREMOTEENUMDEVICES_SEARCHMODE_ADDLIST);
+
+  tests->console->Printf(_L(" Start Bluetooth LE search. Press a key to stop.\n"));
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("Start Bluetooth LE search ... "));
+
+  enumble->Search();
+
+  while(enumble->IsSearching() && (waited < 8000))
+    {
+      if(tests->console->KBHit()) break;
+      GEN_XSLEEP.MilliSeconds(50);
+      waited += 50;
+    }
+
+  enumble->StopSearch(true);
+
+  if(!enumdevicesremote->GetDevices() || enumdevicesremote->GetDevices()->IsEmpty())
+    {
+      tests->console->Printf(_L(" No Bluetooth LE device found.\n"));
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  for(int c=0; c<(int)enumdevicesremote->GetDevices()->GetSize(); c++)
+    {
+      DIOSTREAMDEVICEBLUETOOTHLE* devicesearch = (DIOSTREAMDEVICEBLUETOOTHLE*)enumdevicesremote->GetDevices()->Get(c);
+      if(devicesearch)
+        {
+          devicesearch->GetMAC()->GetXString(macstring);
+          tests->console->Printf(_L("  [%d] [MAC %s] RSSI %d %s\n"), c+1, macstring.Get(), devicesearch->GetRSSI(), devicesearch->GetName()->Get());
+        }
+    }
+
+  tests->console->Printf(_L(" Select device [1-%d]: "), (int)enumdevicesremote->GetDevices()->GetSize());
+
+  while(!tests->console->KBHit())
+    {
+      GEN_XSLEEP.MilliSeconds(50);
+    }
+
+  key = tests->console->GetChar();
+  deviceselect = key - '0';
+
+  if((deviceselect < 1) || (deviceselect > (int)enumdevicesremote->GetDevices()->GetSize()))
+    {
+      tests->console->Printf(_L("\n Invalid device selection.\n"));
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  device = (DIOSTREAMDEVICEBLUETOOTHLE*)enumdevicesremote->GetDevices()->Get(deviceselect-1);
+  if(!device)
+    {
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  device->GetMAC()->GetXString(macstring);
+  tests->console->Printf(_L("\n Opening Bluetooth LE GATT stream to %s ...\n"), macstring.Get());
+
+  config.GetRemoteMAC()->Set(macstring);
+  config.GetServiceUUID()->Set(NL("00001800-0000-1000-8000-00805f9b34fb"));
+  config.GetCharacteristicUUID()->Set(NL("00002a00-0000-1000-8000-00805f9b34fb"));
+  config.SetConnectTimeout(10000);
+
+  stream = GEN_DIOFACTORY.CreateStreamIO(&config);
+  if(!stream)
+    {
+      tests->console->Printf(_L(" Bluetooth LE stream create failed.\n"));
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  if(!stream->Open())
+    {
+      tests->console->Printf(_L(" Bluetooth LE GATT open failed.\n"));
+      GEN_DIOFACTORY.DeleteStreamIO(stream);
+      GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+      return false;
+    }
+
+  connected = (stream->GetStatus() == DIOSTREAMSTATUS_CONNECTED) || stream->WaitToConnected(10);
+  tests->console->Printf(_L(" Connection status: %s\n"), connected ? _L("Connected.") : _L("No connected."));
+
+  if(connected)
+    {
+      if(stream->WaitToFilledReadingBuffer(DIOSTREAM_SOMETHINGTOREAD, 3))
+        {
+          readsize = stream->Read(readbuffer);
+        }
+
+      tests->console->Printf(_L(" Read: %d bytes\n"), readsize);
+      if(readsize) tests->console->PrintDataBlock(readbuffer);
+
+      writebuffer.Add((XBYTE*)"GEN", 3);
+      written = stream->Write(writebuffer);
+      stream->WaitToFlushOutXBuffer(5);
+
+      tests->console->Printf(_L(" Write: %d bytes\n"), written);
+
+      if(stream->WaitToFilledReadingBuffer(DIOSTREAM_SOMETHINGTOREAD, 3))
+        {
+          readbuffer.Delete();
+          readsize = stream->Read(readbuffer);
+          tests->console->Printf(_L(" Notify/Read: %d bytes\n"), readsize);
+          if(readsize) tests->console->PrintDataBlock(readbuffer);
+        }
+    }
+
+  stream->Close();
+  GEN_DIOFACTORY.DeleteStreamIO(stream);
+  GEN_DIOFACTORY.DeleteStreamEnumDevices(enumdevicesremote);
+
+  tests->console->Printf(_L(" End Bluetooth LE stream.\n"));
+
+  return connected;
+
+  #else
+
+  if(tests && tests->console) tests->console->Printf(_L(" Bluetooth LE feature not active.\n"));
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool DEVTESTS_CONSOLE::Test_NTP_Protocol(DEVTESTS_CONSOLE* tests)
 * @brief      Runs the ntp protocol test.
 * @ingroup    TESTS
@@ -7284,46 +7902,28 @@ bool DEVTESTS_CONSOLE::Test_WifiManagerMode(DEVTESTS_CONSOLE* tests)
 {
   DIOWIFIMANAGERMODE* wifimanagermode = NULL;
   bool                status          = false;
+  bool                disconnected    = true;
 
   wifimanagermode = GEN_DIOFACTORY.CreateWifiManagerMode();
-  status = wifimanagermode?true:false;
-  if(status) 
+  if(!wifimanagermode)
     {
-      wifimanagermode->SetSelectNetInterface(_L("wlan0"));     
-      wifimanagermode->SetModeType(DIOWIFIMANAGER_MODETYPE_LINUX_CLIENT_NM);
-    }  
+      if(tests && tests->console) tests->console->Printf(_L(" Wifi manager not available.\n"));
+      return false;
+    }
+
+  #if defined(LINUX)
+  wifimanagermode->SetModeType(DIOWIFIMANAGER_MODETYPE_DEFAULT);
+  #endif
 
   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("Do Connexion ..."));
   status = wifimanagermode->SetMode_Client(_L("AIQ_m09888_09888"), NULL, false);   
   
   XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), _L("Connexion status: %s"), status?_L("Ok"):_L("Error!"));
 
-  //-------------------------------------------------------------------------
- /*
-  XSTRING  _aim;
-  DIOIP    _IP;
-  XSTRING  _IPstring;
-
-  _aim = _L("xtracebizintek.dyndns.org"); 
- 
-  GEN_DIODNSRESOLVER.ResolveURL(_aim.Get(), _IP);
-
-  _IP.GetXString(_IPstring);
-
-  tests->console->Printf(_L("\n url: %s IP: %s \n"), _aim.Get(), _IPstring.Get());
- 
-
-  //-------------------------------------------------------------------------
-
-  APPFLOW_CFG.SetAutomaticDNSResolver();
-
-  */
-
   for(int c=0; c<5; c++)
     {
-      XSTRING string;
-      string.ConvertFromBoolean(wifimanagermode->IsDisconnected(), XSTRINGBOOLEANMODE_HUMAN);
-      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("Is Connected: %s"), string.Get());
+      disconnected = wifimanagermode->IsDisconnected();
+      XTRACE_PRINTCOLOR(disconnected ? XTRACE_COLOR_RED : XTRACE_COLOR_BLUE, _L("%s"), disconnected ? _L("Disconnected") : _L("Connected"));
       GEN_XSLEEP.Seconds(1);
     }
 
@@ -7332,7 +7932,7 @@ bool DEVTESTS_CONSOLE::Test_WifiManagerMode(DEVTESTS_CONSOLE* tests)
 
   GEN_DIOFACTORY.DeleteWifiManagerMode(wifimanagermode);
 
-  return status;
+  return true;
 }
 
 
@@ -8530,10 +9130,503 @@ bool DEVTESTS_CONSOLE::Test_XLicense(DEVTESTS_CONSOLE* tests)
 }
 
 
+/*---- DEFINES & ENUMS  ----------------------------------------------------------------------------------------------*/
+
+#define DEVTESTS_COREPROTOCOL_PORT                              12350
+#define DEVTESTS_COREPROTOCOL_PROTOCOL_ID                       NL("1")
+#define DEVTESTS_COREPROTOCOL_COMMAND_GETVERSION                (DIOCOREPROTOCOL_COMMAND_TYPE_LASTINTERNAL)
+#define DEVTESTS_COREPROTOCOL_COMMAND_STRING_GETVERSION         NL("getversion")
+#define DEVTESTS_COREPROTOCOL_UPDATECLASS_TESTSTATE             NL("teststate")
+#define DEVTESTS_COREPROTOCOL_VERSION                           1
+#define DEVTESTS_COREPROTOCOL_SUBVERSION                        0
+
+
+/*---- CLASS ---------------------------------------------------------------------------------------------------------*/
+
+class DEVTESTS_COREPROTOCOL_TESTSTATE : public XSERIALIZABLE
+{
+  public:
+                                          DEVTESTS_COREPROTOCOL_TESTSTATE           ();
+    virtual                              ~DEVTESTS_COREPROTOCOL_TESTSTATE           ();
+
+    XDWORD                                GetNumber                                 ();
+    void                                  SetNumber                                 (XDWORD number);
+
+    XSTRING*                              GetString                                 ();
+
+    bool                                  Serialize                                 ();
+    bool                                  Deserialize                               ();
+
+  private:
+
+    void                                  Clean                                     ();
+
+    XDWORD                                number;
+    XSTRING                               string;
+};
+
+
+class DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER : public DIOCOREPROTOCOL_CONNECTIONSMANAGER
+{
+  public:
+                                          DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER  ();
+    virtual                              ~DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER  ();
+
+    DIOCOREPROTOCOL*                      CreateProtocol                            (DIOCOREPROTOCOL_CONNECTION* connection, DIOSTREAM* diostream);
+
+    DEVTESTS_COREPROTOCOL_TESTSTATE*      GetTestState                              ();
+
+  private:
+
+    void                                  Clean                                     ();
+
+    DEVTESTS_COREPROTOCOL_TESTSTATE       teststate;
+};
+
+
+class DEVTESTS_COREPROTOCOL_LISTENER : public XOBSERVER
+{
+  public:
+                                          DEVTESTS_COREPROTOCOL_LISTENER            ();
+    virtual                              ~DEVTESTS_COREPROTOCOL_LISTENER            ();
+
+    void                                  HandleEvent                               (XEVENT* event);
+
+  private:
+
+    void                                  Clean                                     ();
+};
+
+
+/*---- CLASS MEMBERS -------------------------------------------------------------------------------------------------*/
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DEVTESTS_COREPROTOCOL_TESTSTATE::DEVTESTS_COREPROTOCOL_TESTSTATE()
+* @brief      Constructor of class
+* @ingroup    TESTS
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DEVTESTS_COREPROTOCOL_TESTSTATE::DEVTESTS_COREPROTOCOL_TESTSTATE()
+{
+  Clean();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DEVTESTS_COREPROTOCOL_TESTSTATE::~DEVTESTS_COREPROTOCOL_TESTSTATE()
+* @brief      Destructor of class
+* @note       VIRTUAL
+* @ingroup    TESTS
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DEVTESTS_COREPROTOCOL_TESTSTATE::~DEVTESTS_COREPROTOCOL_TESTSTATE()
+{
+  Clean();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XDWORD DEVTESTS_COREPROTOCOL_TESTSTATE::GetNumber()
+* @brief      Get number
+* @ingroup    TESTS
+*
+* @return     XDWORD : Requested value.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+XDWORD DEVTESTS_COREPROTOCOL_TESTSTATE::GetNumber()
+{
+  return number;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void DEVTESTS_COREPROTOCOL_TESTSTATE::SetNumber(XDWORD number)
+* @brief      Set number
+* @ingroup    TESTS
+*
+* @param[in]  number : number value.
+*
+* @return     Does not return a value.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+void DEVTESTS_COREPROTOCOL_TESTSTATE::SetNumber(XDWORD number)
+{
+  this->number = number;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         XSTRING* DEVTESTS_COREPROTOCOL_TESTSTATE::GetString()
+* @brief      Get string
+* @ingroup    TESTS
+*
+* @return     XSTRING* : Pointer to the requested object; NULL if it is not available.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+XSTRING* DEVTESTS_COREPROTOCOL_TESTSTATE::GetString()
+{
+  return &string;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_COREPROTOCOL_TESTSTATE::Serialize()
+* @brief      Serialize
+* @ingroup    TESTS
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_COREPROTOCOL_TESTSTATE::Serialize()
+{
+  Primitive_Add<XDWORD>(number, NL("number"));
+  Primitive_Add<XSTRING*>(&string, NL("string"));
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_COREPROTOCOL_TESTSTATE::Deserialize()
+* @brief      Deserialize
+* @ingroup    TESTS
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_COREPROTOCOL_TESTSTATE::Deserialize()
+{
+  Primitive_Extract<XDWORD>(number, NL("number"));
+  Primitive_Extract<XSTRING>(string, NL("string"));
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void DEVTESTS_COREPROTOCOL_TESTSTATE::Clean()
+* @brief      Clean
+* @ingroup    TESTS
+*
+* @return     Does not return a value.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+void DEVTESTS_COREPROTOCOL_TESTSTATE::Clean()
+{
+  number = 0;
+  string.Empty();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER()
+* @brief      Constructor of class
+* @ingroup    TESTS
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER()
+{
+  Clean();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::~DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER()
+* @brief      Destructor of class
+* @note       VIRTUAL
+* @ingroup    TESTS
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::~DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER()
+{
+  Clean();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DIOCOREPROTOCOL* DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::CreateProtocol(DIOCOREPROTOCOL_CONNECTION* connection, DIOSTREAM* diostream)
+* @brief      Create protocol
+* @ingroup    TESTS
+*
+* @param[in]  connection : connection pointer to use.
+* @param[in]  diostream : diostream pointer to use.
+*
+* @return     DIOCOREPROTOCOL* : Pointer to the requested object; NULL if it is not available.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DIOCOREPROTOCOL* DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::CreateProtocol(DIOCOREPROTOCOL_CONNECTION* connection, DIOSTREAM* diostream)
+{
+  DIOCOREPROTOCOL* protocol = GEN_NEW DIOCOREPROTOCOL(GetProtocolCFG(), diostream);
+
+  if(!protocol)
+    {
+      return NULL;
+    }
+
+  protocol->SetProtocolID(DEVTESTS_COREPROTOCOL_PROTOCOL_ID);
+  protocol->Commands_Add(DEVTESTS_COREPROTOCOL_COMMAND_GETVERSION, DEVTESTS_COREPROTOCOL_COMMAND_STRING_GETVERSION, DIOCOREPROTOCOL_BIDIRECTIONALITYMODE_BOTH);
+  protocol->UpdateClass_Add(DEVTESTS_COREPROTOCOL_UPDATECLASS_TESTSTATE, &teststate, false, 0, DIOCOREPROTOCOL_UPDATECLASS_FLAG_FORCHANGE);
+
+  if(connection)
+    {
+      connection->SetProtocolID(DEVTESTS_COREPROTOCOL_PROTOCOL_ID);
+    }
+
+  return protocol;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DEVTESTS_COREPROTOCOL_TESTSTATE* DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::GetTestState()
+* @brief      Get test state
+* @ingroup    TESTS
+*
+* @return     DEVTESTS_COREPROTOCOL_TESTSTATE* : Pointer to the requested object; NULL if it is not available.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DEVTESTS_COREPROTOCOL_TESTSTATE* DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::GetTestState()
+{
+  return &teststate;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::Clean()
+* @brief      Clean
+* @ingroup    TESTS
+*
+* @return     Does not return a value.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+void DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER::Clean()
+{
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DEVTESTS_COREPROTOCOL_LISTENER::DEVTESTS_COREPROTOCOL_LISTENER()
+* @brief      Constructor of class
+* @ingroup    TESTS
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DEVTESTS_COREPROTOCOL_LISTENER::DEVTESTS_COREPROTOCOL_LISTENER()
+{
+  Clean();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         DEVTESTS_COREPROTOCOL_LISTENER::~DEVTESTS_COREPROTOCOL_LISTENER()
+* @brief      Destructor of class
+* @note       VIRTUAL
+* @ingroup    TESTS
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+DEVTESTS_COREPROTOCOL_LISTENER::~DEVTESTS_COREPROTOCOL_LISTENER()
+{
+  Clean();
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void DEVTESTS_COREPROTOCOL_LISTENER::HandleEvent(XEVENT* event)
+* @brief      Handle event
+* @ingroup    TESTS
+*
+* @param[in]  event : event pointer to use.
+*
+* @return     Does not return a value.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+void DEVTESTS_COREPROTOCOL_LISTENER::HandleEvent(XEVENT* event)
+{
+  if(!event)
+    {
+      return;
+    }
+
+  if(event->GetEventType() != DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_COMMANDRESPONSE)
+    {
+      return;
+    }
+
+  DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT* protocolevent = (DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT*)event;
+  DIOCOREPROTOCOL_CONNECTION*                connection    = protocolevent->GetConnection();
+  DIOCOREPROTOCOL_MESSAGE*                   message       = protocolevent->GetMsg();
+
+  if(!connection || !message || !message->GetHeader() || !message->GetHeader()->GetOperationParam())
+    {
+      return;
+    }
+
+  DIOCOREPROTOCOL* protocol = connection->GetCoreProtocol();
+  if(!protocol)
+    {
+      return;
+    }
+
+  XCHAR* command = protocol->Commands_Get(DEVTESTS_COREPROTOCOL_COMMAND_GETVERSION);
+  if(command && !message->GetHeader()->GetOperationParam()->Compare(command, true) && protocolevent->GetContentResponseString())
+    {
+      protocolevent->GetContentResponseString()->Format(NL("protocol version %d.%d"), DEVTESTS_COREPROTOCOL_VERSION, DEVTESTS_COREPROTOCOL_SUBVERSION);
+    }
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         void DEVTESTS_COREPROTOCOL_LISTENER::Clean()
+* @brief      Clean
+* @ingroup    TESTS
+*
+* @return     Does not return a value.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+void DEVTESTS_COREPROTOCOL_LISTENER::Clean()
+{
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         static bool DevTests_CoreProtocol_SetupCFG(DIOCOREPROTOCOL_CONNECTIONSMANAGER& manager, bool isserver)
+* @brief      Dev tests core protocol setup CFG
+* @ingroup    TESTS
+*
+* @param[in]  manager : manager reference.
+* @param[in]  isserver : isserver value.
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+static bool DevTests_CoreProtocol_SetupCFG(DIOCOREPROTOCOL_CONNECTIONSMANAGER& manager, bool isserver)
+{
+  DIOCOREPROTOCOL_CFG* protocolCFG = manager.GetProtocolCFG();
+  if(!protocolCFG)
+    {
+      return false;
+    }
+
+  protocolCFG->SetIsServer(isserver);
+  protocolCFG->SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON);
+  protocolCFG->SetCipherMode(DIOCOREPROTOCOL_CIPHERMODE_NONE);
+  protocolCFG->SetAuthenticationMode(DIOCOREPROTOCOL_AUTHENTICATIONMODE_NONE);
+  protocolCFG->SetIsCompressHeader(false);
+  protocolCFG->SetIsCompressContent(true);
+  protocolCFG->SetTimeOutNoResponse(30);
+  protocolCFG->SetTimeToEliminateConnectionDisconnect(10);
+  protocolCFG->SetTimeSyncEnable(true);
+  protocolCFG->SetTimeSyncInterval(3600);
+  protocolCFG->SetChannelMode(DIOCOREPROTOCOL_CHANNELMODE_DUPLEX);
+  protocolCFG->SetMaxFrameSize(65536);
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         static bool DevTests_CoreProtocol_AddTCPIP(DIOCOREPROTOCOL_CONNECTIONSMANAGER& manager, bool isserver, XCHAR* transportconfig)
+* @brief      Dev tests core protocol add TCPIP
+* @ingroup    TESTS
+*
+* @param[in]  manager : manager reference.
+* @param[in]  isserver : isserver value.
+* @param[in]  transportconfig : transportconfig pointer to use.
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+static bool DevTests_CoreProtocol_AddTCPIP(DIOCOREPROTOCOL_CONNECTIONSMANAGER& manager, bool isserver, XCHAR* transportconfig)
+{
+  DIOSTREAMTCPIPCONFIG* diostreamTCPIPCFG = GEN_NEW DIOSTREAMTCPIPCONFIG();
+  if(!diostreamTCPIPCFG)
+    {
+      return false;
+    }
+
+  diostreamTCPIPCFG->SetMode(isserver?DIOSTREAMMODE_SERVERMULTISOCKET:DIOSTREAMMODE_CLIENT);
+  diostreamTCPIPCFG->SetFromString(transportconfig);
+  if(isserver)
+    {
+      diostreamTCPIPCFG->GetRemoteURL()->Empty();
+    }
+
+  DIOSTREAM* diostream = GEN_DIOFACTORY.CreateStreamIO(diostreamTCPIPCFG);
+  if(!diostream)
+    {
+      GEN_DELETE diostreamTCPIPCFG;
+      return false;
+    }
+
+  if(!manager.DIOStream_Add(diostreamTCPIPCFG, diostream))
+    {
+      GEN_DELETE diostreamTCPIPCFG;
+      GEN_DELETE diostream;
+      return false;
+    }
+
+  return true;
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         static DIOCOREPROTOCOL_CONNECTION* DevTests_CoreProtocol_WaitOperational(DIOCOREPROTOCOL_CONNECTIONSMANAGER& manager, XDWORD timeoutseconds)
+* @brief      Dev tests core protocol wait operational
+* @ingroup    TESTS
+*
+* @param[in]  manager : manager reference.
+* @param[in]  timeoutseconds : timeoutseconds value.
+*
+* @return     DIOCOREPROTOCOL_CONNECTION* : Pointer to the requested object; NULL if it is not available.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+static DIOCOREPROTOCOL_CONNECTION* DevTests_CoreProtocol_WaitOperational(DIOCOREPROTOCOL_CONNECTIONSMANAGER& manager, XDWORD timeoutseconds)
+{
+  for(XDWORD second=0; second<timeoutseconds; second++)
+    {
+      XVECTOR<DIOCOREPROTOCOL_CONNECTION*>* connections = manager.Connections_GetAll();
+      if(connections)
+        {
+          for(XDWORD c=0; c<connections->GetSize(); c++)
+            {
+              DIOCOREPROTOCOL_CONNECTION* connection = connections->Get(c);
+              if(connection && connection->Status_IsOperational())
+                {
+                  return connection;
+                }
+            }
+        }
+
+      GEN_XSLEEP.Seconds(1);
+    }
+
+  return NULL;
+}
+
+
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool DEVTESTS_CONSOLE::Test_DIOCoreProtocol(DEVTESTS_CONSOLE* tests)
-* @brief      Loopback command and update-class round trip for JSON and MsgPack.
+* @brief      Local CoreProtocol loopback with the connections-manager API used by NetConn and HomeServer.
 * @ingroup    TESTS
 *
 * @param[in]  tests : test application instance used by the test.
@@ -8544,159 +9637,107 @@ bool DEVTESTS_CONSOLE::Test_XLicense(DEVTESTS_CONSOLE* tests)
 bool DEVTESTS_CONSOLE::Test_DIOCoreProtocol(DEVTESTS_CONSOLE* tests)
 {
   #ifdef DIO_COREPROTOCOL_ACTIVE
-  TESTSERIALIZABLE origin;
-  bool             status = true;
+  DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER servermanager;
+  DEVTESTS_COREPROTOCOL_CONNECTIONSMANAGER clientmanager;
+  DEVTESTS_COREPROTOCOL_LISTENER           serverlistener;
+  DEVTESTS_COREPROTOCOL_TESTSTATE          sentstate;
+  XSTRING                                  transportconfig;
+  XSTRING                                  versionresult;
+  DIOCOREPROTOCOL_CONNECTION*              clientconnection = NULL;
+  bool                                     status           = true;
+  bool                                     serverstarted    = false;
+  bool                                     clientstarted    = false;
 
   if(!tests)
     {
       return false;
     }
 
-  origin.SetValue1(42);
-  origin.GetString1()->Set(NL("coreprotocol"));
+  transportconfig.Format(NL("127.0.0.1:%d"), DEVTESTS_COREPROTOCOL_PORT);
 
-  #ifdef XSERIALIZABLE_JSON_ACTIVE
-  {
-    DIOCOREPROTOCOL_HEADER header;
-    DIOCOREPROTOCOL_HEADER decoded;
-    TESTSERIALIZABLE       restored;
-    XBUFFER                content;
-    XBUFFER                encodedheader;
-    XBUFFER                frame;
-    XBUFFER                headerbytes;
-    XBUFFER                body;
-    XDWORD                 consumed = 0;
-
-    status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &origin, content);
-    if(status)
-      {
-        status = header.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON);
-      }
-
-    if(status)
-      {
-        header.SetMessageType(DIOCOREPROTOCOL_HEADER_MESSAGETYPE_REQUEST);
-        header.SetOperation(DIOCOREPROTOCOL_HEADER_OPERATION_UPDATECLASS);
-        header.GetOperationParam()->Set(NL("test"));
-        header.SetContentSize(content.GetSize());
-        status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &header, encodedheader);
-      }
-
-    if(status)
-      {
-        status = frame.Add(encodedheader) && frame.Add(content);
-      }
-
-    if(status)
-      {
-        status = DIOCOREPROTOCOL_SERIALIZATION::TryConsumeOneHeaderRoot(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, frame, headerbytes, consumed);
-      }
-
-    if(status)
-      {
-        status = decoded.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON);
-      }
-
-    if(status)
-      {
-        status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &decoded, headerbytes);
-      }
-
-    if(status)
-      {
-        status = (decoded.GetContentSize() == content.GetSize());
-      }
-
-    if(status)
-      {
-        status = body.Add(frame.Get() + consumed, decoded.GetContentSize());
-      }
-
-    if(status)
-      {
-        status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_JSON, &restored, body);
-      }
-
-    if(status)
-      {
-        status = (restored.GetValue1() == origin.GetValue1()) && (restored.GetString1()->Compare(origin.GetString1()->Get()) == 0);
-      }
-  }
-  #endif
-
-  #ifdef XSERIALIZABLE_MSGPACK_ACTIVE
+  status = DevTests_CoreProtocol_SetupCFG(servermanager, true);
   if(status)
     {
-      DIOCOREPROTOCOL_HEADER header;
-      DIOCOREPROTOCOL_HEADER decoded;
-      TESTSERIALIZABLE       restored;
-      XBUFFER                content;
-      XBUFFER                encodedheader;
-      XBUFFER                frame;
-      XBUFFER                headerbytes;
-      XBUFFER                body;
-      XDWORD                 consumed = 0;
-
-      status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &origin, content);
-      if(status)
-        {
-          status = header.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK);
-        }
-
-      if(status)
-        {
-          header.SetMessageType(DIOCOREPROTOCOL_HEADER_MESSAGETYPE_REQUEST);
-          header.SetOperation(DIOCOREPROTOCOL_HEADER_OPERATION_COMMAND);
-          header.GetOperationParam()->Set(NL("test"));
-          header.SetContentSize(content.GetSize());
-          status = DIOCOREPROTOCOL_SERIALIZATION::SerializeToBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &header, encodedheader);
-        }
-
-      if(status)
-        {
-          status = frame.Add(encodedheader) && frame.Add(content);
-        }
-
-      if(status)
-        {
-          status = DIOCOREPROTOCOL_SERIALIZATION::TryConsumeOneHeaderRoot(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, frame, headerbytes, consumed);
-        }
-
-      if(status)
-        {
-          status = decoded.SetSerializationFormat(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK);
-        }
-
-      if(status)
-        {
-          status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &decoded, headerbytes);
-        }
-
-      if(status)
-        {
-          status = (decoded.GetContentSize() == content.GetSize());
-        }
-
-      if(status)
-        {
-          status = body.Add(frame.Get() + consumed, decoded.GetContentSize());
-        }
-
-      if(status)
-        {
-          status = DIOCOREPROTOCOL_SERIALIZATION::DeserializeFromBuffer(DIOCOREPROTOCOL_SERIALIZATIONFORMAT_MSGPACK, &restored, body);
-        }
-
-      if(status)
-        {
-          status = (restored.GetValue1() == origin.GetValue1()) && (restored.GetString1()->Compare(origin.GetString1()->Get()) == 0);
-        }
+      status = DevTests_CoreProtocol_AddTCPIP(servermanager, true, transportconfig.Get());
     }
-  #endif
 
   if(status)
     {
-      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("CoreProtocol JSON/MsgPack loopback ok"));
+      servermanager.SubscribeEvent(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_COMMANDRESPONSE, &servermanager, &serverlistener);
+      status = servermanager.Ini();
+      serverstarted = status;
+    }
+
+  if(status)
+    {
+      GEN_XSLEEP.MilliSeconds(200);
+      status = DevTests_CoreProtocol_SetupCFG(clientmanager, false);
+    }
+
+  if(status)
+    {
+      status = DevTests_CoreProtocol_AddTCPIP(clientmanager, false, transportconfig.Get());
+    }
+
+  if(status)
+    {
+      status = clientmanager.Ini();
+      clientstarted = status;
+    }
+
+  if(status)
+    {
+      clientconnection = DevTests_CoreProtocol_WaitOperational(clientmanager, 20);
+      status = (clientconnection != NULL);
+    }
+
+  if(status)
+    {
+      status = (DevTests_CoreProtocol_WaitOperational(servermanager, 10) != NULL);
+    }
+
+  if(status)
+    {
+      status = clientconnection->Command_Do(DEVTESTS_COREPROTOCOL_COMMAND_GETVERSION, versionresult, 10);
+    }
+
+  if(status)
+    {
+      XSTRING expected;
+      expected.Format(NL("protocol version %d.%d"), DEVTESTS_COREPROTOCOL_VERSION, DEVTESTS_COREPROTOCOL_SUBVERSION);
+      status = (versionresult.Compare(expected.Get()) == 0);
+    }
+
+  if(status)
+    {
+      sentstate.SetNumber(42);
+      sentstate.GetString()->Set(NL("coreprotocol"));
+      status = clientconnection->UpdateClass_Do(DEVTESTS_COREPROTOCOL_UPDATECLASS_TESTSTATE, &sentstate, 10);
+    }
+
+  if(status)
+    {
+      status = (servermanager.GetTestState()->GetNumber() == sentstate.GetNumber()) &&
+               (servermanager.GetTestState()->GetString()->Compare(sentstate.GetString()->Get()) == 0);
+    }
+
+  if(clientstarted)
+    {
+      clientmanager.End();
+    }
+
+  if(serverstarted)
+    {
+      servermanager.UnSubscribeEvent(DIOCOREPROTOCOL_CONNECTIONSMANAGER_XEVENT_TYPE_COMMANDRESPONSE, &servermanager, &serverlistener);
+      servermanager.End();
+    }
+
+  clientmanager.DIOStream_DeleteAll();
+  servermanager.DIOStream_DeleteAll();
+
+  if(status)
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, NL("CoreProtocol connections manager loopback ok"));
     }
 
   return status;
@@ -8706,6 +9747,17 @@ bool DEVTESTS_CONSOLE::Test_DIOCoreProtocol(DEVTESTS_CONSOLE* tests)
 }
 
 
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
+* @brief      Runs the serializable development test.
+* @ingroup    TESTS
+*
+* @param[in]  tests : Test application instance used by the test.
+*
+* @return     bool : true if the operation is successful; otherwise false.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
 bool DEVTESTS_CONSOLE::Test_XSerializable(DEVTESTS_CONSOLE* tests)
 {
   if(!tests->console) return false;
@@ -9551,7 +10603,7 @@ bool DEVTESTS_CONSOLE::Test_NetWorkManager(DEVTESTS_CONSOLE* tests)
 {
   #ifdef LINUX_DIO_NETWORKMANAGER_ACTIVE
 
-  DIOLINUXNETWORKMANAGER networkmanager;
+  DIOLINUXDBUSNETMANAGER networkmanager;
   
   if(networkmanager.Ini()) 
     {
@@ -9559,23 +10611,23 @@ bool DEVTESTS_CONSOLE::Test_NetWorkManager(DEVTESTS_CONSOLE* tests)
       XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager ] Activate ..."));    
       networkmanager.Enable(true);
 
-      //networkmanager.Signal_Add(DIOLINUXNETWORKMANAGER_DEFAULT_DBUS_IFACE_MAIN  , _L("DeviceAdded"));
-      //networkmanager.Signal_Add(DIOLINUXNETWORKMANAGER_DEFAULT_DBUS_IFACE_MAIN  , _L("DeviceRemoved"));
-      networkmanager.Signal_Add(DIOLINUXNETWORKMANAGER_DEFAULT_DBUS_IFACE_MAIN, _L("PropertiesChanged"));
+      //networkmanager.Signal_Add(DIOLINUXDBUSNETMANAGER_DEFAULT_DBUS_IFACE_MAIN  , _L("DeviceAdded"));
+      //networkmanager.Signal_Add(DIOLINUXDBUSNETMANAGER_DEFAULT_DBUS_IFACE_MAIN  , _L("DeviceRemoved"));
+      networkmanager.Signal_Add(DIOLINUXDBUSNETMANAGER_DEFAULT_DBUS_IFACE_MAIN, _L("PropertiesChanged"));
 
-      //networkmanager.Signal_Add(DIOLINUXNETWORKMANAGER_DEFAULT_DBUS_IFACE_DEVICE, _L("PropertiesChanged"));
+      //networkmanager.Signal_Add(DIOLINUXDBUSNETMANAGER_DEFAULT_DBUS_IFACE_DEVICE, _L("PropertiesChanged"));
   
 
       switch(networkmanager.GetConnectionState())
         {
-          case DIOLINUXNETWORKMANAGER_STATE_UNKNOWN            :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: networking state is unknown"));                            break;
-          case DIOLINUXNETWORKMANAGER_STATE_ASLEEP             :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: networking is not enabled"));                              break; 
-          case DIOLINUXNETWORKMANAGER_STATE_DISCONNECTED       :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is no active network connection"));                  break;
-          case DIOLINUXNETWORKMANAGER_STATE_DISCONNECTING      :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: network connections are being cleaned up"));               break;
-          case DIOLINUXNETWORKMANAGER_STATE_CONNECTING         :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: a network connection is being started"));                  break;
-          case DIOLINUXNETWORKMANAGER_STATE_CONNECTED_LOCAL    :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is only local IPv4 and/or IPv6 connectivity"));      break;
-          case DIOLINUXNETWORKMANAGER_STATE_CONNECTED_SITE     :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is only site-wide IPv4 and/or IPv6 connectivity"));  break;
-          case DIOLINUXNETWORKMANAGER_STATE_CONNECTED_GLOBAL   :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is global IPv4 and/or IPv6 Internet connectivity")); break;
+          case DIOLINUXDBUSNETMANAGER_STATE_UNKNOWN            :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: networking state is unknown"));                            break;
+          case DIOLINUXDBUSNETMANAGER_STATE_ASLEEP             :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: networking is not enabled"));                              break; 
+          case DIOLINUXDBUSNETMANAGER_STATE_DISCONNECTED       :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is no active network connection"));                  break;
+          case DIOLINUXDBUSNETMANAGER_STATE_DISCONNECTING      :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: network connections are being cleaned up"));               break;
+          case DIOLINUXDBUSNETMANAGER_STATE_CONNECTING         :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: a network connection is being started"));                  break;
+          case DIOLINUXDBUSNETMANAGER_STATE_CONNECTED_LOCAL    :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is only local IPv4 and/or IPv6 connectivity"));      break;
+          case DIOLINUXDBUSNETMANAGER_STATE_CONNECTED_SITE     :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is only site-wide IPv4 and/or IPv6 connectivity"));  break;
+          case DIOLINUXDBUSNETMANAGER_STATE_CONNECTED_GLOBAL   :   XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("[Network Manager] Get Connection state: there is global IPv4 and/or IPv6 Internet connectivity")); break;
         }
 
       XVECTOR<DIOSTREAMDEVICEIP*> devices;

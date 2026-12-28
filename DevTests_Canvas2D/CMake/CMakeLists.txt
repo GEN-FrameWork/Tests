@@ -55,7 +55,16 @@ option(INP_FEATURE                                              "Inputs"        
 
 option(DIO_STREAMTLS_FEATURE                                    "Stream TLS"                                              ON )    
 option(DIO_CAMERA_FEATURE                                       "Data Input/Output Camera"                                ON )
-option(DIO_LOCATION_FEATURE                                     "Location API"                                            ON ) 
+option(DIO_LOCATION_FEATURE                                     "Location API"                                            ON )
+option(DIO_GPIO_FEATURE                                         "Data Input/Output GPIO"                                  ON )
+option(DIO_STREAMUSB_FEATURE                                    "Stream USB"                                              ON )
+option(DIO_MPSSE_FEATURE                                        "Data Input/Output MPSSE"                                 ON )
+option(DIO_STREAMSPI_FEATURE                                    "Data Input/Output Stream SPI"                            ON )
+option(DIO_STREAMMPSSESPI_FEATURE                               "Data Input/Output Stream MPSSE SPI"                      ON )
+option(DIO_STREAMSPI_OLEDDISPLAY_SSD1306_FEATURE                "Data SPI OLED Display SSD1306"                           ON )
+option(DIO_STREAMSPI_OLEDDISPLAY_SSD1331_FEATURE                "Data SPI OLED Display SSD1331"                           ON )
+option(DIO_STREAMSPI_TFTDISPLAY_ST7789_FEATURE                  "Data SPI TFT Display ST7789"                             ON )
+option(DIO_STREAMSPI_EPAPERDISPLAY_SSD1681_FEATURE              "Data SPI e-Paper Display SSD1681"                        ON ) 
 
 option(SCRIPT_FEATURE                                           "Scripts"                                                 ON )
 option(SCRIPT_G_FEATURE                                         "Script G Language"                                       ON )

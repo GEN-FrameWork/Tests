@@ -78,7 +78,9 @@ enum DEVTESTS_CONSOLEXFSMSTATES
 enum DEVTESTS_CONSOLE_GPIOENTRYID
 {
   DEVTESTS_CONSOLE_GPIOENTRYID_TESTGPIO             = DIOGPIO_ID_NOTDEFINED + 1 ,   
-  DEVTESTS_CONSOLE_GPIOENTRYID_LED_NEOPIXEL                                             
+  DEVTESTS_CONSOLE_GPIOENTRYID_LED_NEOPIXEL                                             ,
+  DEVTESTS_CONSOLE_GPIOENTRYID_SSD1331_DC                                               ,
+  DEVTESTS_CONSOLE_GPIOENTRYID_SSD1331_RESET
 };
 
 #define APPLICATION_VERSION                       0
@@ -191,6 +193,9 @@ class DEVTESTS_CONSOLE : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACH
     static bool                     Test_DIOStreamWebSocketClient       (DEVTESTS_CONSOLE* tests);
     static bool                     Test_ScraperWeb                     (DEVTESTS_CONSOLE* tests);  // typed scrapers via scripts
     static bool                     Test_MPSSE                          (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_DIOStreamUSBRaw                (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_I2C_MPSSE                      (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_SPI_MPSSE                      (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DNSResolver                    (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DNSProtocolMitMServer          (DEVTESTS_CONSOLE* tests);
     static bool                     Test_DIOCheckTCPIPConnections       (DEVTESTS_CONSOLE* tests);
@@ -214,7 +219,9 @@ class DEVTESTS_CONSOLE : public APPFLOWCONSOLE, public XOBSERVER, public XFSMACH
     static bool                     Test_SystemCPUUsage                 (DEVTESTS_CONSOLE* tests);
     static bool                     Test_AppAlerts                      (DEVTESTS_CONSOLE* tests);
     static bool                     Test_BluetoothEnum                  (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_BluetoothStream                (DEVTESTS_CONSOLE* tests);
     static bool                     Test_BluetoothLEEnum                (DEVTESTS_CONSOLE* tests);
+    static bool                     Test_BluetoothLEStream              (DEVTESTS_CONSOLE* tests);
     static bool                     Test_NTP_Protocol                   (DEVTESTS_CONSOLE* tests);
     static bool                     Test_NTP_InternetServices           (DEVTESTS_CONSOLE* tests);
     static bool                     Test_Sound                          (DEVTESTS_CONSOLE* tests);

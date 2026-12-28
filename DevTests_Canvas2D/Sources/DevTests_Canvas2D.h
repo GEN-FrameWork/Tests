@@ -36,6 +36,7 @@
 
 #include "DIOStream.h"
 #include "DIOURL.h"
+#include "DIOGPIO.h"
 
 #include "Script_XEvent.h"
 
@@ -127,6 +128,23 @@ typedef struct
 #define APPLICATION_GUI_STATUS_VIEWPORT_ID        _L("frame_viewport")
 #define APPLICATION_GUI_MENU_VIEWPORT_ID          _L("menu_viewport")
 
+enum DEVTESTS_CANVAS2D_GPIOENTRYID
+{
+  DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1331_DC         = DIOGPIO_ID_NOTDEFINED + 1 ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1331_RESET                                      ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1306_DC                                         ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1306_RESET                                      ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_DC                                          ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_RESET                                       ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789_BACKLIGHT                                   ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_DC                                         ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_RESET                                      ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_ST7789V_BACKLIGHT                                  ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_DC                                         ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_RESET                                      ,
+  DEVTESTS_CANVAS2D_GPIOENTRYID_SSD1681_BUSY
+};
+
 
 
 /*---- CLASS ---------------------------------------------------------------------------------------------------------*/
@@ -154,6 +172,10 @@ class GRPBITMAP;
 class GRPBITMAPSEQUENCE;
 class SCRIPT;
 class DEVTESTS_CANVAS2D_CFG;
+class DIOSPIOLEDDISPLAYSSD1331;
+class DIOSPIOLEDDISPLAYSSD1306;
+class DIOSPITFTDISPLAYST7789;
+class DIOSPIEPAPERDISPLAYSSD1681;
 
 class DEVTESTS_CANVAS2D :
 #ifdef APPFLOW_GRAPHICS_ACTIVE
@@ -188,8 +210,33 @@ public XFSMACHINE
 
     bool                            Do_Tests                                (); 
 
+    bool                            Ini_SSD1331                             ();
+    bool                            End_SSD1331                             ();
+    bool                            Draw_SSD1331                            ();
+
+    bool                            Ini_SSD1306                             ();
+    bool                            End_SSD1306                             ();
+    bool                            Draw_SSD1306                            ();
+
+    bool                            Ini_ST7789                              ();
+    bool                            End_ST7789                              ();
+    bool                            Draw_ST7789                             ();
+
+    bool                            Ini_ST7789V                             ();
+    bool                            End_ST7789V                             ();
+    bool                            Draw_ST7789V                            ();
+
+    bool                            Ini_SSD1681                             ();
+    bool                            End_SSD1681                             ();
+    bool                            Draw_SSD1681                            ();
+
     static bool                     Test_ScriptLibInputSimulated            (DEVTESTS_CANVAS2D* tests);
     static bool                     Test_LoadVectorFileDXF                  (DEVTESTS_CANVAS2D* tests);
+    static bool                     Test_SPI_OLEDDisplaySSD1331             (DEVTESTS_CANVAS2D* tests);
+    static bool                     Test_SPI_OLEDDisplaySSD1306             (DEVTESTS_CANVAS2D* tests);
+    static bool                     Test_SPI_TFTDisplayST7789               (DEVTESTS_CANVAS2D* tests);
+    static bool                     Test_SPI_TFTDisplayST7789V              (DEVTESTS_CANVAS2D* tests);
+    static bool                     Test_SPI_EPAPERDisplaySSD1681           (DEVTESTS_CANVAS2D* tests);
    
     static void                     AdjustLibraries                         (SCRIPT* script);
 
@@ -210,7 +257,39 @@ public XFSMACHINE
 
     XSTRING                         makeaction;
 
-    GRPBITMAP*                      backgroundbmp;  
+    GRPBITMAP*                      backgroundbmp;
+
+    DIOGPIO*                        previousgpio;
+    DIOGPIO*                        mpssegpio;
+    DIOSPIOLEDDISPLAYSSD1331*       ssd1331;
+    XBYTE*                          ssd1331buffer;
+    int                             ssd1331frame;
+    bool                            ssd1331active;
+    bool                            ssd1331failed;
+
+    DIOSPIOLEDDISPLAYSSD1306*       ssd1306;
+    XBYTE*                          ssd1306buffer;
+    int                             ssd1306frame;
+    bool                            ssd1306active;
+    bool                            ssd1306failed;
+
+    DIOSPITFTDISPLAYST7789*         st7789;
+    XBYTE*                          st7789buffer;
+    int                             st7789frame;
+    bool                            st7789active;
+    bool                            st7789failed;
+
+    DIOSPITFTDISPLAYST7789*         st7789v;
+    XBYTE*                          st7789vbuffer;
+    int                             st7789vframe;
+    bool                            st7789vactive;
+    bool                            st7789vfailed;
+
+    DIOSPIEPAPERDISPLAYSSD1681*     ssd1681;
+    XBYTE*                          ssd1681buffer;
+    bool                            ssd1681active;
+    bool                            ssd1681failed;
+    bool                            ssd1681shown;
 };
 
 
