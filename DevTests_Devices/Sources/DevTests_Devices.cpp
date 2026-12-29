@@ -49,8 +49,10 @@
 #include "DIOGPIO.h"
 #include "DIOStreamUARTConfig.h"
 #include "DIOStreamUART.h"
+#ifdef DIO_STREAMUSB_ACTIVE
 #include "DIOStreamUSBConfig.h"
 #include "DIOStreamUSB.h"
+#endif
 #include "DIOStreamI2CConfig.h"
 #include "DIOStreamI2C.h"
 #include "DIOStreamSPIConfig.h"
@@ -217,7 +219,9 @@ bool DEVTESTS_DEVICES::AppProc_FirstUpdate()
                                                       { false  , Test_DirFunctions              , _L("Test Dir Functions")              },
                                                       { false  , Test_FileFunctions             , _L("Test File Functions")             },
                                                       { false  , Test_DIOStreamUART             , _L("Test DIOStream UART")             },
+#ifdef DIO_STREAMUSB_ACTIVE
                                                       { false  , Test_DIOStreamUSB              , _L("Test DIOStream USB")              },
+#endif
                                                       { false  , Test_DIOStreamI2C              , _L("Test DIOStream I2C")              },
                                                       { false  , Test_DIOStreamSPI              , _L("Test DIOStream SPI")              },
                                                       { true   , Test_DIOGPIO                   , _L("Test DIOGPIO")                    },
@@ -404,6 +408,8 @@ bool DEVTESTS_DEVICES::Test_DIOStreamUART(DEVTESTS_DEVICES* tests)
 }
 
 
+#ifdef DIO_STREAMUSB_ACTIVE
+
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool DEVTESTS_DEVICES::Test_DIOStreamUSBReadCommand(DEVTESTS_DEVICES* tests, DIOSTREAM* diostream, XBUFFER& command)
@@ -511,6 +517,8 @@ bool DEVTESTS_DEVICES::Test_DIOStreamUSB(DEVTESTS_DEVICES* tests)
 
   return true;
 }
+
+#endif
 
 
 /**-------------------------------------------------------------------------------------------------------------------

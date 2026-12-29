@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
+#include <string.h>
 
 #include "XSTM32Trace.h"
 #include "XSTM32_FATSD_SPI.h"
@@ -49,7 +50,8 @@
 #include "XTrace.h"
 #include "XThreadListNonPreemptive.h"
 
-#include "main.h"
+#include "GEN_STM32_Board.h"
+
 #include "DevTests_Devices.h"
 
 
@@ -77,34 +79,34 @@ XSTM32_FATSD_SPI  FATSD_SPI;
 * --------------------------------------------------------------------------------------------------------------------*/
 int STM32_Platform_Ini(void)
 {
-  _main();
-  
-  #ifdef XTRACE_ACTIVE
-  STM32trace.SetHuart(&huart1);
-  #endif
+  GEN_STM32_BoardInit();
     
   //-------------------------------------------------------------------------------------------------------------------
   
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_LED_RED, GPIO_PIN_6, DIOGPIO_PINSGROUP_C);
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_LED_BLUE, GPIO_PIN_7, DIOGPIO_PINSGROUP_C); 
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_LED_ORANGE, GPIO_PIN_8, DIOGPIO_PINSGROUP_C); 
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_LED_GREEN, GPIO_PIN_9, DIOGPIO_PINSGROUP_C);   
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_BTN_BLUE, GPIO_PIN_10, DIOGPIO_PINSGROUP_C); 
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_LED_RED, GPIO_PIN_6, DIOGPIO_PINSGROUP_C);
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_LED_BLUE, GPIO_PIN_7, DIOGPIO_PINSGROUP_C); 
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_LED_ORANGE, GPIO_PIN_8, DIOGPIO_PINSGROUP_C); 
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_LED_GREEN, GPIO_PIN_9, DIOGPIO_PINSGROUP_C);   
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_BTN_BLUE, GPIO_PIN_10, DIOGPIO_PINSGROUP_C); 
  
   //-------------------------------------------------------------------------------------------------------------------
   
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_FATSD_CS, GPIO_PIN_4, DIOGPIO_PINSGROUP_A); 
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_FATSD_SWITCH, GPIO_PIN_8, DIOGPIO_PINSGROUP_A); 
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_FATSD_CS, GPIO_PIN_4, DIOGPIO_PINSGROUP_A); 
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_FATSD_SWITCH, GPIO_PIN_8, DIOGPIO_PINSGROUP_A); 
   
-  FATSD_SPI.Ini(&hspi1, DevTests_Devices_GPIOENTRYID_FATSD_CS, DevTests_Devices_GPIOENTRYID_FATSD_SWITCH);
+  if(STM32_Platform_GetSPI1())
+    {
+      FATSD_SPI.Ini((SPI_HandleTypeDef*)STM32_Platform_GetSPI1(), DEVTESTS_DEVICES_GPIOENTRYID_FATSD_CS, DEVTESTS_DEVICES_GPIOENTRYID_FATSD_SWITCH);
+      XSTM32_FATSD_SPI::Attach(&FATSD_SPI);
+    }
   
   //-------------------------------------------------------------------------------------------------------------------
   
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_LED_NEOPIXEL, GPIO_PIN_0, DIOGPIO_PINSGROUP_A); 
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_LED_NEOPIXEL, GPIO_PIN_0, DIOGPIO_PINSGROUP_A); 
   
   //-------------------------------------------------------------------------------------------------------------------
 
-  DIOGPIO_ENTRY* int_entry = GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_TEST_INTERRUPT, GPIO_PIN_2, DIOGPIO_PINSGROUP_A);  
+  DIOGPIO_ENTRY* int_entry = GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_TEST_INTERRUPT, GPIO_PIN_2, DIOGPIO_PINSGROUP_A);  
   if(int_entry) 
     {
       int_entry->SetIntIRQ(EXTI2_IRQn);
@@ -113,14 +115,14 @@ int STM32_Platform_Ini(void)
 
   //-------------------------------------------------------------------------------------------------------------------
   
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_I2C_CCS811_WAKEUP, GPIO_PIN_9, DIOGPIO_PINSGROUP_A);   
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_I2C_CCS811_WAKEUP, GPIO_PIN_9, DIOGPIO_PINSGROUP_A);   
   
   //-------------------------------------------------------------------------------------------------------------------
   
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_SPI_DISPLAY_CS, GPIO_PIN_4, DIOGPIO_PINSGROUP_A);
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_SPI_DISPLAY_RESET, GPIO_PIN_0, DIOGPIO_PINSGROUP_A);
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_SPI_DISPLAY_DC, GPIO_PIN_2, DIOGPIO_PINSGROUP_A);
-  GEN_DIOGPIO.GPIOEntry_CreateByPin(DevTests_Devices_GPIOENTRYID_SPI_DISPLAY_BACKLIGHT, GPIO_PIN_3, DIOGPIO_PINSGROUP_A);
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_SPI_DISPLAY_CS, GPIO_PIN_4, DIOGPIO_PINSGROUP_A);
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_SPI_DISPLAY_RESET, GPIO_PIN_0, DIOGPIO_PINSGROUP_A);
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_SPI_DISPLAY_DC, GPIO_PIN_2, DIOGPIO_PINSGROUP_A);
+  GEN_DIOGPIO.GPIOEntry_CreateByPin(DEVTESTS_DEVICES_GPIOENTRYID_SPI_DISPLAY_BACKLIGHT, GPIO_PIN_3, DIOGPIO_PINSGROUP_A);
   
   //-------------------------------------------------------------------------------------------------------------------  
   
@@ -158,8 +160,7 @@ void STM32_Platform_NonPreemptiveDoTasks(void)
 * --------------------------------------------------------------------------------------------------------------------*/
 void* STM32_Platform_GetI2C1(void)
 {
-  if(!DIOSTM32STREAMI2C::ports[0]) return NULL; 
-  return DIOSTM32STREAMI2C::ports[0]->GetHandleI2C();
+  return GEN_STM32_GetI2C1Handle();
 }
 
 
@@ -174,8 +175,7 @@ void* STM32_Platform_GetI2C1(void)
 * --------------------------------------------------------------------------------------------------------------------*/
 void* STM32_Platform_GetI2C3(void)
 {
-  if(!DIOSTM32STREAMI2C::ports[2]) return NULL; 
-  return DIOSTM32STREAMI2C::ports[2]->GetHandleI2C();
+  return GEN_STM32_GetI2C3Handle();
 }
 
 
@@ -190,8 +190,7 @@ void* STM32_Platform_GetI2C3(void)
 * --------------------------------------------------------------------------------------------------------------------*/
 void* STM32_Platform_GetSPI1(void)
 {
-  if(!DIOSTM32STREAMSPI::ports[0]) return NULL; 
-  return DIOSTM32STREAMSPI::ports[0]->GetHandleSPI();
+  return GEN_STM32_GetSPI1Handle();
 }
 
 
@@ -347,14 +346,16 @@ void STM32_Platform_Trace(int iserror, const char* mask, ...)
 void STM32_Heap_Usage()
 {    
   struct mallinfo m;
+#if defined(__ICCARM__)
   m = __iar_dlmallinfo();
+#else
+  memset(&m, 0, sizeof(m));
+#endif
   
   XDWORD total = m.uordblks + m.fordblks;
   XDWORD free  = m.fordblks;
     
   STM32_Platform_Trace(FALSE, "RAM Memory Total %u, (%uk) / Free: %u, (%uk)", total, (total/1024), free, (free/1024));
-    
-  // __iar_dlmalloc_stats();
 }
 
 

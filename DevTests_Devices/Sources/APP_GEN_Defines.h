@@ -33,15 +33,23 @@
 /*---- DEFINES & ENUMS  ----------------------------------------------------------------------------------------------*/
 
 #ifdef HW_STM32
-  
+
+  #ifndef MICROCONTROLLER
   #define MICROCONTROLLER
+  #endif
 
+  #ifndef XTRACE_ACTIVE
   #define XTRACE_ACTIVE
-  //#define XMEMORY_CONTROL_ACTIVE 
+  #endif
+  //#define XMEMORY_CONTROL_ACTIVE
 
+  #ifndef XEEPROMMEMORYMANAGER_ACTIVE
   #define XEEPROMMEMORYMANAGER_ACTIVE
+  #endif
 
+  #ifndef DIO_ACTIVE
   #define DIO_ACTIVE
+  #endif
   #define DIOGPIO_ACTIVE
   #define DIOUART_ACTIVE
   //#define DIOUSB_ACTIVE
@@ -50,9 +58,10 @@
 
   #define DIOLEDNEOPIXELWS2812B_ACTIVE
 
-
+  #ifndef APPFLOW_ACTIVE
   #define APPFLOW_ACTIVE
- 
+  #endif
+
 #endif
 
 

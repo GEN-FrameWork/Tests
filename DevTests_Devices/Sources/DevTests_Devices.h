@@ -99,8 +99,10 @@ class DEVTESTS_DEVICES : public APPFLOWBASE
 
     static bool         Test_Random                         (DEVTESTS_DEVICES* tests);
     static bool         Test_DIOStreamUART                  (DEVTESTS_DEVICES* tests);
+#ifdef DIO_STREAMUSB_ACTIVE
     static bool         Test_DIOStreamUSBReadCommand        (DEVTESTS_DEVICES* tests, DIOSTREAM* diostream, XBUFFER& command);
     static bool         Test_DIOStreamUSB                   (DEVTESTS_DEVICES* tests);
+#endif
 
     static bool         I2CTest_6AxisTrackingLSM303DLHC     (DEVTESTS_DEVICES* tests, int port, int timeout);
     static bool         I2CTest_6AxisTrackingBMI270         (DEVTESTS_DEVICES* tests, int port, int timeout);
