@@ -108,6 +108,7 @@ class DEVTESTS_DEVICES : public APPFLOWBASE
     static bool         I2CTest_6AxisTrackingBMI270         (DEVTESTS_DEVICES* tests, int port, int timeout);
     static bool         I2CTest_AxisTrackingMPU9150         (DEVTESTS_DEVICES* tests, int port, int timeout);
     static bool         I2CTest_ADDAConverterPCF8591        (DEVTESTS_DEVICES* tests, int port, int timeout);
+    static bool         I2CTest_ADConverterADS1115          (DEVTESTS_DEVICES* tests, int port, int timeout);
     static bool         I2CTest_AirQualityCCS811            (DEVTESTS_DEVICES* tests, int port, int timeout);
     static bool         I2CTest_EEprom24XXX                 (DEVTESTS_DEVICES* tests, int port, int timeout);
     static bool         I2CTest_GPIOMCP2317                 (DEVTESTS_DEVICES* tests, int port, int timeout);

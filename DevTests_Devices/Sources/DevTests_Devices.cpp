@@ -716,6 +716,102 @@ bool DEVTESTS_DEVICES::I2CTest_ADDAConverterPCF8591(DEVTESTS_DEVICES* tests, int
 
 /**-------------------------------------------------------------------------------------------------------------------
 *
+* @fn         bool DEVTESTS_DEVICES::I2CTest_ADConverterADS1115(DEVTESTS_DEVICES* tests, int port, int timeout)
+* @brief      I2C test AD converter ADS1115.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+* @param[in]  port : port value used by the operation.
+* @param[in]  timeout : timeout value used by the operation.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_DEVICES::I2CTest_ADConverterADS1115(DEVTESTS_DEVICES* tests, int port, int timeout)
+{
+  bool                         status     = false;
+  DIOI2CADCONVERTERADS1115*    adc        = NULL;
+  XWORDSIG                     raw        = 0;
+  float                        voltage    = 0.0f;
+  float                        resistance = 0.0f;
+  int                          sample     = 0;
+
+  #ifdef DIO_STREAMI2C_ADCONVERTER_ADS1115_ACTIVE
+
+  adc = GEN_NEW DIOI2CADCONVERTERADS1115();
+  if(!adc) return false;
+
+  #if (defined(WINDOWS) || defined(LINUX)) && !defined(MICROCONTROLLER)
+    #ifdef DIO_STREAMMPSSEI2C_ACTIVE
+      status = adc->Ini((XCHAR*)_L("C232HM-EDHSL-0"), DIOI2CADCONVERTERADS1115_ADDRESS, timeout);
+      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), _L("Connect I2C MPSSE ADS1115 Address [0x%02X] cable [C232HM-EDHSL-0]: %s"), DIOI2CADCONVERTERADS1115_ADDRESS, (status?_L("Ok."):_L("Error!")));
+    #else
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ADS1115 test skipped: DIOSTREAMMPSSEI2C is not active."));
+      GEN_DELETE adc;
+      return false;
+    #endif
+  #else
+      status = adc->Ini(port, DIOI2CADCONVERTERADS1115_ADDRESS, timeout);
+      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), _L("Connect I2C device ADS1115 Address [0x%02X]: %s"), DIOI2CADCONVERTERADS1115_ADDRESS, (status?_L("Ok."):_L("Error!")));
+  #endif
+
+  if(status)
+    {
+      status = false;
+
+      for(sample=0; sample<5; sample++)
+        {
+          if(adc->ReadChannel(DIOI2CADCONVERTERADS1115_CHANNEL_A0, raw, voltage))
+            {
+              XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("ADS1115 A0 raw [%d] voltage [%0.4f V]"), (int)raw, voltage);
+
+              if(voltage < 0.020f)
+                {
+                  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("ZD10 rest: Vout is almost 0."));
+                }
+               else if(voltage >= 3.300f)
+                {
+                  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ZD10 resistance not calculated: Vout is not below 3.3 V."));
+                }
+               else
+                {
+                  resistance = 10000.0f * ((3.3f / voltage) - 1.0f);
+                  XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("ZD10 resistance [%0.1f ohm]"), resistance);
+                }
+
+              status = true;
+            }
+           else
+            {
+              XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ADS1115 A0 read failed."));
+              status = false;
+              break;
+            }
+
+          GEN_XSLEEP.MilliSeconds(200);
+        }
+    }
+   else
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ADS1115 not detected. Cable, WinUSB, wiring or address 0x48 failed."));
+    }
+
+  adc->End();
+  GEN_DELETE adc;
+
+  return status;
+
+  #else
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ADS1115 test skipped: driver feature is not active."));
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
 * @fn         bool DEVTESTS_DEVICES::I2CTest_AirQualityCCS811(DEVTESTS_DEVICES* tests, int port, int timeout)
 * @brief      I2 CTest Air Quality CCS811.
 * @ingroup    TESTS
@@ -1619,6 +1715,7 @@ bool DEVTESTS_DEVICES::Test_DIOStreamI2C(DEVTESTS_DEVICES* tests)
   // status = I2CTest_6AxisTrackingLSM303DLHC(tests, port,timeout);
   // status = I2CTest_AxisTrackingMPU9150(tests, port, timeout);
   // status = I2CTest_ADDAConverterPCF8591(tests, port, timeout);
+  // status = I2CTest_ADConverterADS1115(tests, port, timeout);
      status = I2CTest_AirQualityCCS811(tests, port, timeout);
   // status = I2CTest_EEprom24XXX(tests, port, timeout);
   // status = I2CTest_GPIOMCP2317(tests, port, timeout);

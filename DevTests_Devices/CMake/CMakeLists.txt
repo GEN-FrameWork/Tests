@@ -49,6 +49,7 @@ option(DIO_STREAMI2C_6AXISTRACKING_LSM303DLHC_FEATURE           "Stream I2C 6 ax
 option(DIO_STREAMI2C_6AXISTRACKING_BMI270_FEATURE               "Stream I2C 6 axis tracking BMI270"                       ON )
 option(DIO_STREAMI2C_9AXISTRACKING_MPU9150_FEATURE              "Stream I2C 9 axis tracking MPU9150"                      ON )
 option(DIO_STREAMI2C_ADDACONVERTER_PCF8591_FEATURE              "Stream I2C ADDA converter PCF8591"                       ON )
+option(DIO_STREAMI2C_ADCONVERTER_ADS1115_FEATURE                "Stream I2C AD converter ADS1115"                         ON )
 option(DIO_STREAMI2C_AIRQUALITY_CCS811_FEATURE                  "Stream I2C Air quality CCS811"                           ON )
 option(DIO_STREAMI2C_EEPROM_24XXX_FEATURE                       "Stream I2C EEPROM 24XXX"                                 ON )
 option(DIO_STREAMI2C_GPIO_MCP2317_FEATURE                       "Stream I2C GPIO MCP2317"                                 ON )
