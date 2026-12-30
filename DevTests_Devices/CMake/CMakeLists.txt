@@ -11,6 +11,11 @@ cmake_minimum_required(VERSION 3.16.0)
 set(GEN_DIRECTORY "../../..") 
 
 option(USE_CLANG_COMPILER_FEATURE                               "Use Clang Compiler"                                      ON)
+# Default micro of each platform. Declared before GEN_PreProject.cmake and project().
+option(STM32_WB55_FEATURE                                       "MCU STM32WB55"                                           ON )
+option(ESP32_CLASSIC_FEATURE                                    "MCU ESP32"                                               ON )
+set(GEN_PROJECT_MCU_OPTIONS_DECLARED TRUE)
+
 include("${GEN_DIRECTORY}/Common/CMake/GEN_PreProject.cmake")
 
 project(devtests_devices)
@@ -81,19 +86,8 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # The classic ESP32 has no USB peripheral.
-if("${TARGET}" STREQUAL "ESP32" AND ESP32_MCU_ESP32_FEATURE)
+if("${TARGET}" STREQUAL "ESP32" AND ESP32_CLASSIC_FEATURE)
   set(DIO_STREAMUSB_FEATURE                                     OFF CACHE BOOL "Data Input/Output Stream USB"                FORCE)
-endif()
-
-# These tests use the NUCLEO-WB55 pin map and USB CDC. Select that board
-# when no STM32 MCU was chosen.
-if("${TARGET}" STREQUAL "STM32" AND DIO_STREAMUSB_FEATURE)
-  if(NOT DEFINED STM32WB55_FEATURE AND NOT DEFINED STM32F072_FEATURE)
-    set(STM32F072_FEATURE                                       OFF CACHE BOOL "MCU STM32F072"                               FORCE)
-    set(STM32WB55_FEATURE                                       ON  CACHE BOOL "MCU STM32WB55"                               FORCE)
-    set(STM32_BOARD_F072B_DISCO_FEATURE                         OFF CACHE BOOL "Board STM32F072B-DISCO"                      FORCE)
-    set(STM32_BOARD_NUCLEO_WB55_FEATURE                         ON  CACHE BOOL "Board NUCLEO-WB55"                           FORCE)
-  endif()
 endif()
 
 # ESP32 network and radio tests.
@@ -105,7 +99,7 @@ if("${TARGET}" STREQUAL "ESP32")
   option(DIO_STREAMICMP_FEATURE                                 "Stream ICMP"                                             ON )
   option(DIO_PING_FEATURE                                       "Ping"                                                    ON )
   option(DIO_STREAMBLUETOOTHLE_FEATURE                          "Stream Bluetooth LE"                                     ON )
-  if(ESP32_MCU_ESP32_FEATURE)
+  if(ESP32_CLASSIC_FEATURE)
     option(DIO_STREAMBLUETOOTH_FEATURE                          "Stream Bluetooth"                                        ON )
   endif()
 endif()
