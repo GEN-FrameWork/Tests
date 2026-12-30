@@ -28,7 +28,11 @@ option(LINUX_VISUALSTUDIO_CP1252_FEATURE                        "Linux CodePage 
                                         
 option(DIO_FEATURE                                              "Data Input/Output"                                       ON ) 
 option(DIO_STREAM_FEATURE                                       "Data Input/Output Stream"                                ON )
-option(DIO_STREAMTLS_FEATURE                                    "Stream TLS"                                              ON )    
+if("${TARGET}" STREQUAL "ESP32")
+  option(DIO_STREAMTLS_FEATURE                                  "Stream TLS"                                              OFF)
+else()
+  option(DIO_STREAMTLS_FEATURE                                  "Stream TLS"                                              ON )
+endif()
 option(DIO_STREAMUART_FEATURE                                   "Data Input/Output Stream UART"                           ON )
 option(DIO_STREAMUSB_FEATURE                                    "Data Input/Output Stream USB"                            ON )
 option(DIO_GPIO_FEATURE                                         "GPIO"                                                    ON )
@@ -69,11 +73,52 @@ option(XEEPROMMEMORYMANAGER_FEATURE                             "EEPROM Memory M
                                                                                                                           
 option(APPFLOW_FEATURE                                          "Application Flow modules"                                ON )
 
+# On PC the I2C and SPI tests can be assisted by an MPSSE cable.
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  option(DIO_MPSSE_FEATURE                                      "Data Input/Output MPSSE"                                 ON )
+  option(DIO_STREAMMPSSEI2C_FEATURE                             "Data Input/Output Stream MPSSE I2C"                      ON )
+  option(DIO_STREAMMPSSESPI_FEATURE                             "Data Input/Output Stream MPSSE SPI"                      ON )
+endif()
+
+# The classic ESP32 has no USB peripheral.
+if("${TARGET}" STREQUAL "ESP32" AND ESP32_MCU_ESP32_FEATURE)
+  set(DIO_STREAMUSB_FEATURE                                     OFF CACHE BOOL "Data Input/Output Stream USB"                FORCE)
+endif()
+
+# These tests use the NUCLEO-WB55 pin map and USB CDC. Select that board
+# when no STM32 MCU was chosen.
+if("${TARGET}" STREQUAL "STM32" AND DIO_STREAMUSB_FEATURE)
+  if(NOT DEFINED STM32WB55_FEATURE AND NOT DEFINED STM32F072_FEATURE)
+    set(STM32F072_FEATURE                                       OFF CACHE BOOL "MCU STM32F072"                               FORCE)
+    set(STM32WB55_FEATURE                                       ON  CACHE BOOL "MCU STM32WB55"                               FORCE)
+    set(STM32_BOARD_F072B_DISCO_FEATURE                         OFF CACHE BOOL "Board STM32F072B-DISCO"                      FORCE)
+    set(STM32_BOARD_NUCLEO_WB55_FEATURE                         ON  CACHE BOOL "Board NUCLEO-WB55"                           FORCE)
+  endif()
+endif()
+
+# ESP32 network and radio tests.
+if("${TARGET}" STREQUAL "ESP32")
+  option(DIO_WIFIMANAGERMODE_FEATURE                            "WiFi Manager Mode"                                       ON )
+  option(DIO_STREAMWIFI_FEATURE                                 "Stream WiFi"                                             ON )
+  option(DIO_STREAMTCPIP_FEATURE                                "Stream TCPIP"                                            ON )
+  option(DIO_STREAMUDP_FEATURE                                  "Stream UDP"                                              ON )
+  option(DIO_STREAMICMP_FEATURE                                 "Stream ICMP"                                             ON )
+  option(DIO_PING_FEATURE                                       "Ping"                                                    ON )
+  option(DIO_STREAMBLUETOOTHLE_FEATURE                          "Stream Bluetooth LE"                                     ON )
+  if(ESP32_MCU_ESP32_FEATURE)
+    option(DIO_STREAMBLUETOOTH_FEATURE                          "Stream Bluetooth"                                        ON )
+  endif()
+endif()
+
 
 # --------------------------------------------------------------------
 # Main CMakeList of GEN
 
-include("${GEN_DIRECTORY}/Common/CMake/GEN_Main.cmake") 
+include("${GEN_DIRECTORY}/Common/CMake/GEN_Main.cmake")
+
+if(COMPILE_FOR_STM32 AND NOT STM32_BOARD_NUCLEO_WB55_FEATURE)
+  message(FATAL_ERROR "[ GEN STM32 ] DevTests_Devices uses NUCLEO-WB55.")
+endif()
 
                      
 # --------------------------------------------------------------------
@@ -103,6 +148,12 @@ endif()
 if(COMPILE_FOR_STM32)
 
   list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/DevTests_Devices_STM32Platform.cpp")
+
+endif()
+
+if(COMPILE_FOR_ESP32)
+
+  list(APPEND GEN_SOURCES_MODULES_LIST "${APP_DIRECTORY_APPLICATION}/DevTests_Devices_ESP32Platform.cpp")
 
 endif()
 

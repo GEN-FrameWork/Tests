@@ -62,7 +62,9 @@
 
 #include "DIOSPI_Devices.h"
 
+#ifdef DIO_LEDNEOPIXELWS2812B_ACTIVE
 #include "DIOLedNeoPixelWS2812B.h"
+#endif
 
 #ifdef WINDOWS
 #include "DevTests_Devices_WindowsPlatform.h"
@@ -74,6 +76,10 @@
   
 #ifdef HW_STM32
 #include "DevTests_Devices_STM32Platform.h"
+#endif
+
+#ifdef HW_ESP32
+#include "DevTests_Devices_ESP32Platform.h"
 #endif
 
 
@@ -148,6 +154,12 @@ bool DEVTESTS_DEVICES::AppProc_PlatformIni()
   #ifdef HW_STM32
   STM32_Platform_Ini();
   #endif
+
+  //--------------------------------------------------------------------------------------
+
+  #ifdef HW_ESP32
+  ESP32_Platform_Ini();
+  #endif
   
   //--------------------------------------------------------------------------------------
 
@@ -189,6 +201,10 @@ bool DEVTESTS_DEVICES::AppProc_Ini()
   STM32_Heap_Usage();  
   #endif
 
+  #ifdef HW_ESP32
+  ESP32_Platform_Heap_Usage();
+  #endif
+
   //--------------------------------------------------------------------------------------------------
   
   GEN_XPATHSMANAGER.AdjustRootPathDefault(APPFLOW_DEFAULT_DIRECTORY_ROOT);
@@ -216,6 +232,23 @@ bool DEVTESTS_DEVICES::AppProc_FirstUpdate()
 {
 
   DEVTESTS_CONSOLE_LIST_FUNCTION listfunctions[] = {   { false  , Test_Random                    , _L("Test Random")                     },
+                                                      #ifdef HW_ESP32
+                                                      { true   , ESP32_Test_Core                , _L("Test ESP32 Core")                 },
+                                                      { true   , ESP32_Test_DateTime            , _L("Test ESP32 DateTime")             },
+                                                      { true   , ESP32_Test_Rand                , _L("Test ESP32 Rand")                 },
+                                                      { true   , ESP32_Test_FATSD               , _L("Test ESP32 FATSD")                },
+                                                      { true   , ESP32_Test_Storage             , _L("Test ESP32 Storage")              },
+                                                      { true   , ESP32_Test_Buses               , _L("Test ESP32 Buses")                },
+                                                      #ifdef DIO_LEDNEOPIXELWS2812B_ACTIVE
+                                                      { true   , ESP32_Test_NeoPixel            , _L("Test ESP32 NeoPixel")             },
+                                                      #endif
+                                                      #if defined(DIO_WIFIMANAGERMODE_ACTIVE) || defined(DIO_STREAMTWIFI_ACTIVE) || defined(DIO_STREAMTCPIP_ACTIVE) || defined(DIO_STREAMUDP_ACTIVE) || defined(DIO_STREAMICMP_ACTIVE)
+                                                      { true   , ESP32_Test_Network             , _L("Test ESP32 Network")              },
+                                                      #endif
+                                                      #if defined(DIO_STREAMBLUETOOTH_ACTIVE) || defined(DIO_STREAMBLUETOOTHLE_ACTIVE)
+                                                      { true   , ESP32_Test_Bluetooth           , _L("Test ESP32 Bluetooth")            },
+                                                      #endif
+                                                      #endif
                                                       { false  , Test_DirFunctions              , _L("Test Dir Functions")              },
                                                       { false  , Test_FileFunctions             , _L("Test File Functions")             },
                                                       { false  , Test_DIOStreamUART             , _L("Test DIOStream UART")             },
@@ -227,7 +260,9 @@ bool DEVTESTS_DEVICES::AppProc_FirstUpdate()
                                                       { true   , Test_DIOGPIO                   , _L("Test DIOGPIO")                    },
                                                       { false  , Test_DIOGPIO_Interrupt         , _L("Test DIOGPIO Interrupt")          },
                                                       { false  , Test_EEPROMMemory              , _L("Test EEPROM Memory")              },
+#ifdef DIO_LEDNEOPIXELWS2812B_ACTIVE
                                                       { false  , Test_DIONeoPixel               , _L("Test DIO NeoPixel")               }
+#endif
 
                                                       #ifdef WINDOWS
                                                       #endif
@@ -2252,6 +2287,8 @@ bool DEVTESTS_DEVICES::Test_EEPROMMemory(DEVTESTS_DEVICES* tests)
 }
 
 
+#ifdef DIO_LEDNEOPIXELWS2812B_ACTIVE
+
 /**-------------------------------------------------------------------------------------------------------------------
 *
 * @fn         bool DEVTESTS_DEVICES::Test_DIONeoPixel(DEVTESTS_DEVICES* tests)
@@ -2326,6 +2363,8 @@ bool DEVTESTS_DEVICES::Test_DIONeoPixel(DEVTESTS_DEVICES* tests)
   
   return true;  
 }
+
+#endif
 
 
 /**-------------------------------------------------------------------------------------------------------------------

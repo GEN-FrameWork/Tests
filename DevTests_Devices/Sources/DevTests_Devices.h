@@ -134,7 +134,9 @@ class DEVTESTS_DEVICES : public APPFLOWBASE
     static bool         Test_DIOGPIO                        (DEVTESTS_DEVICES* tests); 
     static bool         Test_DIOGPIO_Interrupt              (DEVTESTS_DEVICES* tests);
     static bool         Test_EEPROMMemory                   (DEVTESTS_DEVICES* tests);
+#ifdef DIO_LEDNEOPIXELWS2812B_ACTIVE
     static bool         Test_DIONeoPixel                    (DEVTESTS_DEVICES* tests);
+#endif
     static bool         Test_DirFunctions                   (DEVTESTS_DEVICES* tests);
     static bool         Test_FileFunctions                  (DEVTESTS_DEVICES* tests);
 
