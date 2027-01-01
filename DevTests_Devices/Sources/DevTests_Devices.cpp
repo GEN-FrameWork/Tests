@@ -35,6 +35,7 @@
 #include "DevTests_Devices.h"
 
 #include <stdio.h>
+#include <math.h>
 
 #include "XFactory.h"
 #include "XSleep.h"
@@ -94,6 +95,44 @@ APPLICATIONCREATEINSTANCE(DEVTESTS_DEVICES, devtests_devices)
 
 
 /*---- CLASS MEMBERS -------------------------------------------------------------------------------------------------*/
+
+
+static float ZD10_EstimateDoorDegrees(float voltage, float* calvoltage, int* calangle, int npoints)
+{
+  int   i            = 0;
+  int   nearest      = 0;
+  float minvoltage   = 0.0f;
+  float maxvoltage   = 0.0f;
+  float distance     = 0.0f;
+  float nearestdist  = 0.0f;
+  float margin       = 0.040f;
+
+  if((!calvoltage) || (!calangle) || (npoints < 1)) return -1.0f;
+
+  minvoltage  = calvoltage[0];
+  maxvoltage  = calvoltage[0];
+  nearestdist = voltage - calvoltage[0];
+  if(nearestdist < 0.0f) nearestdist = -nearestdist;
+
+  for(i=1; i<npoints; i++)
+    {
+      if(calvoltage[i] < minvoltage) minvoltage = calvoltage[i];
+      if(calvoltage[i] > maxvoltage) maxvoltage = calvoltage[i];
+
+      distance = voltage - calvoltage[i];
+      if(distance < 0.0f) distance = -distance;
+      if(distance < nearestdist)
+        {
+          nearestdist = distance;
+          nearest     = i;
+        }
+    }
+
+  if(voltage < (minvoltage - margin)) return -1.0f;
+  if(voltage > (maxvoltage + margin)) return -1.0f;
+
+  return (float)calangle[nearest];
+}
 
 
 /**-------------------------------------------------------------------------------------------------------------------
@@ -255,9 +294,9 @@ bool DEVTESTS_DEVICES::AppProc_FirstUpdate()
 #ifdef DIO_STREAMUSB_ACTIVE
                                                       { false  , Test_DIOStreamUSB              , _L("Test DIOStream USB")              },
 #endif
-                                                      { false  , Test_DIOStreamI2C              , _L("Test DIOStream I2C")              },
+                                                      { true   , Test_DIOStreamI2C              , _L("Test DIOStream I2C")              },
                                                       { false  , Test_DIOStreamSPI              , _L("Test DIOStream SPI")              },
-                                                      { true   , Test_DIOGPIO                   , _L("Test DIOGPIO")                    },
+                                                      { false  , Test_DIOGPIO                   , _L("Test DIOGPIO")                    },
                                                       { false  , Test_DIOGPIO_Interrupt         , _L("Test DIOGPIO Interrupt")          },
                                                       { false  , Test_EEPROMMemory              , _L("Test EEPROM Memory")              },
 #ifdef DIO_LEDNEOPIXELWS2812B_ACTIVE
@@ -804,6 +843,156 @@ bool DEVTESTS_DEVICES::I2CTest_ADConverterADS1115(DEVTESTS_DEVICES* tests, int p
   #else
 
   XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ADS1115 test skipped: driver feature is not active."));
+  return false;
+
+  #endif
+}
+
+
+/**-------------------------------------------------------------------------------------------------------------------
+*
+* @fn         bool DEVTESTS_DEVICES::I2CTest_ZD10DoorADS1115(DEVTESTS_DEVICES* tests, int port, int timeout)
+* @brief      I2C test ZD10 door opening with ADS1115 channel A0.
+* @ingroup    TESTS
+*
+* @param[in]  tests : test application instance used by the test.
+* @param[in]  port : port value used by the operation.
+* @param[in]  timeout : timeout value used by the operation.
+*
+* @return     bool : true if it is successful.
+*
+* --------------------------------------------------------------------------------------------------------------------*/
+bool DEVTESTS_DEVICES::I2CTest_ZD10DoorADS1115(DEVTESTS_DEVICES* tests, int port, int timeout)
+{
+  bool                         status        = false;
+  DIOI2CADCONVERTERADS1115*    adc           = NULL;
+  XWORDSIG                     raw           = 0;
+  XWORDSIG                     rawprevious   = 0;
+  XWORDSIG                     rawmin        = 0;
+  XWORDSIG                     rawmax        = 0;
+  float                        voltage       = 0.0f;
+  float                        voltagemin    = 0.0f;
+  float                        voltagemax    = 0.0f;
+  float                        resistance    = 0.0f;
+  int                          sample        = 0;
+  int                          errors        = 0;
+  bool                         firstsample   = true;
+
+  #ifdef DIO_STREAMI2C_ADCONVERTER_ADS1115_ACTIVE
+
+  adc = GEN_NEW DIOI2CADCONVERTERADS1115();
+  if(!adc) return false;
+
+  #if (defined(WINDOWS) || defined(LINUX)) && !defined(MICROCONTROLLER)
+    #ifdef DIO_STREAMMPSSEI2C_ACTIVE
+      status = adc->Ini((XCHAR*)_L("C232HM-EDHSL-0"), DIOI2CADCONVERTERADS1115_ADDRESS, timeout);
+      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), _L("Connect I2C MPSSE ADS1115 Address [0x%02X] cable [C232HM-EDHSL-0]: %s"), DIOI2CADCONVERTERADS1115_ADDRESS, (status?_L("Ok."):_L("Error!")));
+    #else
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ZD10 door test skipped: DIOSTREAMMPSSEI2C is not active."));
+      GEN_DELETE adc;
+      return false;
+    #endif
+  #else
+      status = adc->Ini(port, DIOI2CADCONVERTERADS1115_ADDRESS, timeout);
+      XTRACE_PRINTCOLOR((status?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), _L("Connect I2C device ADS1115 Address [0x%02X]: %s"), DIOI2CADCONVERTERADS1115_ADDRESS, (status?_L("Ok."):_L("Error!")));
+  #endif
+
+  if(status)
+    {
+      int    calangle[6]     = { 0, 15, 30, 45, 60, 90 };
+      float  calvoltage[6]   = { 2.6221f, 2.8399f, 2.8889f, 2.7915f, 2.7757f, 2.8432f };
+      float  calraw[6]       = { 20976.5f, 22718.9f, 23110.9f, 22331.7f, 22205.3f, 22745.6f };
+      float  calstddev[6]    = { 0.0029f, 0.0245f, 0.0099f, 0.0222f, 0.0290f, 0.0195f };
+      float  degrees         = 0.0f;
+      int    calindex        = 0;
+      bool   doorvalid       = false;
+
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("ZD10 door angle from last calibration table. Stop with Ctrl+C."));
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("Calibration table:"));
+      for(calindex=0; calindex<6; calindex++)
+        {
+          XTRACE_PRINTCOLOR(XTRACE_COLOR_BLUE, _L("  [%d deg] A0 [%0.4f V] raw [%0.1f] stddev [%0.4f V]"), calangle[calindex], calvoltage[calindex], calraw[calindex], calstddev[calindex]);
+        }
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("Calibration is not monotonic. Door deg is the nearest calibrated angle. -1 means A0 is outside the table."));
+
+      sample      = 0;
+      firstsample = true;
+      status      = false;
+
+      while(1)
+        {
+          if(adc->ReadChannel(DIOI2CADCONVERTERADS1115_CHANNEL_A0, raw, voltage))
+            {
+              sample++;
+
+              if(firstsample)
+                {
+                  rawmin      = raw;
+                  rawmax      = raw;
+                  voltagemin  = voltage;
+                  voltagemax  = voltage;
+                  rawprevious = raw;
+                  firstsample = false;
+                }
+               else
+                {
+                  if(raw < rawmin)         rawmin     = raw;
+                  if(raw > rawmax)         rawmax     = raw;
+                  if(voltage < voltagemin) voltagemin = voltage;
+                  if(voltage > voltagemax) voltagemax = voltage;
+                }
+
+              if((voltage >= 0.020f) && (voltage < 3.300f))
+                {
+                  resistance = 10000.0f * ((3.3f / voltage) - 1.0f);
+                }
+               else
+                {
+                  resistance = 0.0f;
+                }
+
+              degrees   = ZD10_EstimateDoorDegrees(voltage, calvoltage, calangle, 6);
+              doorvalid = (degrees >= 0.0f);
+
+              XTRACE_PRINTMSGSTATUS(_L("A0 raw")        , (int)raw);
+              XTRACE_PRINTMSGSTATUS(_L("A0")            , voltage);
+              XTRACE_PRINTMSGSTATUS(_L("ZD10 ohm")      , resistance);
+              XTRACE_PRINTMSGSTATUS(_L("Door deg")      , degrees);
+              XTRACE_PRINTMSGSTATUS(_L("Door deg valid"), doorvalid);
+              XTRACE_PRINTMSGSTATUS(_L("A0 samples")    , sample);
+
+              XTRACE_PRINTCOLOR((doorvalid?XTRACE_COLOR_BLUE:XTRACE_COLOR_RED), _L("A0 sample [%d] raw [%d] voltage [%0.4f V] door [%0.1f deg] valid [%s]"), sample, (int)raw, voltage, degrees, (doorvalid?_L("yes"):_L("no")));
+
+              rawprevious = raw;
+              status      = true;
+            }
+           else
+            {
+              errors++;
+              XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ADS1115 A0 read failed. errors [%d]"), errors);
+              if(errors >= 10)
+                {
+                  status = false;
+                  break;
+                }
+            }
+
+          GEN_XSLEEP.MilliSeconds(100);
+        }
+    }
+   else
+    {
+      XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ADS1115 not detected. Cable, WinUSB, wiring or address 0x48 failed."));
+    }
+
+  adc->End();
+  GEN_DELETE adc;
+
+  return status;
+
+  #else
+
+  XTRACE_PRINTCOLOR(XTRACE_COLOR_RED, _L("ZD10 door test skipped: ADS1115 driver feature is not active."));
   return false;
 
   #endif
@@ -1716,7 +1905,8 @@ bool DEVTESTS_DEVICES::Test_DIOStreamI2C(DEVTESTS_DEVICES* tests)
   // status = I2CTest_AxisTrackingMPU9150(tests, port, timeout);
   // status = I2CTest_ADDAConverterPCF8591(tests, port, timeout);
   // status = I2CTest_ADConverterADS1115(tests, port, timeout);
-     status = I2CTest_AirQualityCCS811(tests, port, timeout);
+     status = I2CTest_ZD10DoorADS1115(tests, port, timeout);
+  // status = I2CTest_AirQualityCCS811(tests, port, timeout);
   // status = I2CTest_EEprom24XXX(tests, port, timeout);
   // status = I2CTest_GPIOMCP2317(tests, port, timeout);
   // status = I2CTest_GPIOPCF8574(tests, port, timeout);
